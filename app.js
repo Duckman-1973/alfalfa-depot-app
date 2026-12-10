@@ -325,14 +325,17 @@ VIEWS.order = async () => {
   if (!fresh(tok)) return;
   const backAllowed = S.settings.allow_backorders !== false;
   main.innerHTML = `<div class="head"><h1>Place an order</h1></div>
-  <div class="hero" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+  <div class="hero order-grid">
     <div class="card scroll"><table class="stack"><thead><tr><th>Product</th><th class="n">Price</th><th class="n">Available</th><th>Quantity</th><th class="n">Line total</th></tr></thead><tbody>
     ${groupedProducts(prods).map(([, label, list]) => `<tr><td colspan="5" class="grp">${esc(label)}</td></tr>` + list.map(p => { const av = Math.max(0, stock[p.id] || 0); return `<tr data-pid="${p.id}">
       <td><b>${esc(pname(p))}</b><div class="muted small">per ${esc(punit(p))}${p.lbs_per_unit ? ` · ~${num(p.lbs_per_unit)} lb` : ''}</div></td>
       <td class="n">${priceLabel(p)}</td>
       <td class="n">${av ? num(av) : '<span class="muted">0</span>'}</td>
-      <td><div class="pal"><input class="num q" type="number" min="0" step="1" inputmode="numeric" value="${S.cart[p.id] || ''}" aria-label="Quantity of ${esc(pname(p))}">
-        ${p.units_per_pallet ? `<button type="button" class="light sm addpal">+1 pallet</button>` : ''}</div><div class="small pn"></div></td>
+      <td>${p.units_per_pallet ? (() => { const n = p.units_per_pallet, c = S.cart[p.id] || 0; return `<div class="pal">
+          <input class="num qp" type="number" min="0" step="1" inputmode="numeric" value="${c >= n ? Math.floor(c / n) : ''}" aria-label="Pallets of ${esc(pname(p))}"><span class="small">pallets</span>
+          <input class="num ql" type="number" min="0" step="1" inputmode="numeric" value="${c % n || ''}" aria-label="Loose ${esc(punit(p))}s of ${esc(pname(p))}"><span class="small">loose ${esc(punit(p))}s</span></div>`; })()
+        : `<div class="pal"><input class="num q" type="number" min="0" step="1" inputmode="numeric" value="${S.cart[p.id] || ''}" aria-label="Quantity of ${esc(pname(p))}"></div>`}
+        <div class="small pn"></div></td>
       <td class="n lt"></td></tr>`; }).join('')).join('')}
     </tbody></table></div>
     <form id="of" class="card">
@@ -349,10 +352,11 @@ VIEWS.order = async () => {
   const recalc = () => {
     let total = 0, unpriced = false, short = [];
     main.querySelectorAll('tr[data-pid]').forEach(tr => {
-      const p = prod(tr.dataset.pid), q = Math.max(0, Math.floor(Number(tr.querySelector('.q').value) || 0));
+      const p = prod(tr.dataset.pid), n = Number(p.units_per_pallet) || 0, whole = el => Math.max(0, Math.floor(Number(tr.querySelector(el)?.value) || 0));
+      const q = n ? whole('.qp') * n + whole('.ql') : whole('.q');
       S.cart[p.id] = q; const lp = linePrice(p, q);
       tr.querySelector('.lt').textContent = q ? (lp.unpriced && !lp.amount ? '—' : money(lp.amount) + (lp.unpriced ? ' +' : '')) : '';
-      tr.querySelector('.pn').textContent = p.units_per_pallet && q ? `= ${num(q / p.units_per_pallet)} pallets` : '';
+      tr.querySelector('.pn').textContent = n && q ? `= ${num(q)} ${punit(p)}s${S.pallet[p.id] != null ? (q >= n ? ' · pallet rate' : ` · pallet rate at ${n}+`) : ''}` : '';
       if (q && lp.unpriced) unpriced = true;
       total += lp.amount;
       if (q > Math.max(0, stock[p.id] || 0)) short.push(pname(p));
@@ -362,15 +366,10 @@ VIEWS.order = async () => {
     f_('o_warn').innerHTML = short.length ? `<div class="${backAllowed ? 'note' : 'err'}">More than we have in stock: ${esc(short.join(', '))}. ${backAllowed ? 'The extra will be backordered and filled from the next truck.' : 'Please lower the quantity.'}</div>` : '';
   };
   recalc();
-  main.oninput = e => { if (e.target.classList.contains('q')) recalc(); };
+  main.oninput = e => { if (e.target.matches('.q, .qp, .ql')) recalc(); };
   main.onchange = e => {
     if (e.target.id === 'o_loc') { S.orderLoc = Number(e.target.value); VIEWS.order(); }
     if (e.target.id === 'o_ful') f_('o_adw').hidden = e.target.value !== 'delivery';
-  };
-  main.onclick = e => {
-    if (!e.target.classList.contains('addpal')) return;
-    const tr = e.target.closest('tr'), inp = tr.querySelector('.q');
-    inp.value = (Number(inp.value) || 0) + prod(tr.dataset.pid).units_per_pallet; recalc();
   };
   main.onsubmit = async e => {
     e.preventDefault();

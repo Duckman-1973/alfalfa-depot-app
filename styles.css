@@ -73,7 +73,8 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 #toast.show{opacity:1;transform:translateX(-50%)}
 #toast.bad{background:var(--red)}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
-@media(max-width:760px){.hero{grid-template-columns:1fr}}
+.order-grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+@media(max-width:760px){.hero,.order-grid{grid-template-columns:1fr}}
 @media(max-width:600px){
   table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}
   .stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}
