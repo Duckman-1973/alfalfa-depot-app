@@ -313,6 +313,22 @@ VIEWS.welcome = () => {
 VIEWS.account = () => { main.innerHTML = accountForm(); bindAccount(); };
 
 // ---------------------------------------------------------------- customer: place order
+// Order-form rows for one product. Products sold on pallets get two lines — "pallet of N" and single units —
+// that both draw on the same stock (counted in units).
+function orderRows(p, stock) {
+  const av = Math.max(0, stock[p.id] || 0), n = Number(p.units_per_pallet) || 0, c = S.cart[p.id] || 0;
+  const avail = `<td class="n">${av ? num(av) + (n ? `<div class="muted small">${num(Math.floor(av / n))} pallets</div>` : '') : '<span class="muted">0</span>'}</td>`;
+  const input = (cls, val, lab) => `<td><div class="pal"><input class="num ${cls}" type="number" min="0" step="1" inputmode="numeric" value="${val || ''}" aria-label="${esc(lab)}"></div><div class="small pn"></div></td>`;
+  const unitPrice = S.prices[p.id] == null ? '<span class="muted small">Call for price</span>' : `${money(S.prices[p.id])}<span class="muted small">/${esc(punit(p))}</span>`;
+  if (!n) return `<tr data-pid="${p.id}" data-kind="one"><td><b>${esc(pname(p))}</b><div class="muted small">per ${esc(punit(p))}${p.lbs_per_unit ? ` · ~${num(p.lbs_per_unit)} lb` : ''}</div></td>
+      <td class="n">${unitPrice}</td>${avail}${input('q', c, 'Quantity of ' + pname(p))}<td class="n lt"></td></tr>`;
+  const rate = S.pallet[p.id] ?? S.prices[p.id];
+  return `<tr data-pid="${p.id}" data-kind="pal"><td><b>${esc(pname(p))} — pallet of ${num(n)}</b><div class="muted small">per pallet · ${num(n)} ${esc(punit(p))}s${p.lbs_per_unit ? ` · ~${num(n * p.lbs_per_unit)} lb` : ''}</div></td>
+      <td class="n">${rate == null ? '<span class="muted small">Call for price</span>' : `${money(n * rate)}<span class="muted small">/pallet</span>`}</td>${avail}${input('qp', Math.floor(c / n), 'Pallets of ' + pname(p))}<td class="n lt"></td></tr>
+    <tr data-pid="${p.id}" data-kind="bag"><td><b>${esc(pname(p))} — single ${esc(punit(p))}s</b><div class="muted small">per ${esc(punit(p))}${p.lbs_per_unit ? ` · ~${num(p.lbs_per_unit)} lb` : ''}</div></td>
+      <td class="n">${unitPrice}</td><td class="n"></td>${input('ql', c % n, `Single ${punit(p)}s of ${pname(p)}`)}<td class="n lt"></td></tr>`;
+}
+
 VIEWS.order = async () => {
   const tok = S.tok;
   const locs = S.locations.filter(l => l.active && l.customer_can_order);
@@ -327,16 +343,7 @@ VIEWS.order = async () => {
   main.innerHTML = `<div class="head"><h1>Place an order</h1></div>
   <div class="hero order-grid">
     <div class="card scroll"><table class="stack"><thead><tr><th>Product</th><th class="n">Price</th><th class="n">Available</th><th>Quantity</th><th class="n">Line total</th></tr></thead><tbody>
-    ${groupedProducts(prods).map(([, label, list]) => `<tr><td colspan="5" class="grp">${esc(label)}</td></tr>` + list.map(p => { const av = Math.max(0, stock[p.id] || 0); return `<tr data-pid="${p.id}">
-      <td><b>${esc(pname(p))}</b><div class="muted small">per ${esc(punit(p))}${p.lbs_per_unit ? ` · ~${num(p.lbs_per_unit)} lb` : ''}</div></td>
-      <td class="n">${priceLabel(p)}</td>
-      <td class="n">${av ? num(av) : '<span class="muted">0</span>'}</td>
-      <td>${p.units_per_pallet ? (() => { const n = p.units_per_pallet, c = S.cart[p.id] || 0; return `<div class="pal">
-          <input class="num qp" type="number" min="0" step="1" inputmode="numeric" value="${c >= n ? Math.floor(c / n) : ''}" aria-label="Pallets of ${esc(pname(p))}"><span class="small">pallets</span>
-          <input class="num ql" type="number" min="0" step="1" inputmode="numeric" value="${c % n || ''}" aria-label="Loose ${esc(punit(p))}s of ${esc(pname(p))}"><span class="small">loose ${esc(punit(p))}s</span></div>`; })()
-        : `<div class="pal"><input class="num q" type="number" min="0" step="1" inputmode="numeric" value="${S.cart[p.id] || ''}" aria-label="Quantity of ${esc(pname(p))}"></div>`}
-        <div class="small pn"></div></td>
-      <td class="n lt"></td></tr>`; }).join('')).join('')}
+    ${groupedProducts(prods).map(([, label, list]) => `<tr><td colspan="5" class="grp">${esc(label)}</td></tr>` + list.map(p => orderRows(p, stock)).join('')).join('')}
     </tbody></table></div>
     <form id="of" class="card">
       <p><label for="o_loc">Pick up from / ship from</label><select id="o_loc">${locs.map(l => `<option value="${l.id}" ${l.id === S.orderLoc ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></p>
@@ -351,16 +358,23 @@ VIEWS.order = async () => {
     </form></div>`;
   const recalc = () => {
     let total = 0, unpriced = false, short = [];
-    main.querySelectorAll('tr[data-pid]').forEach(tr => {
-      const p = prod(tr.dataset.pid), n = Number(p.units_per_pallet) || 0, whole = el => Math.max(0, Math.floor(Number(tr.querySelector(el)?.value) || 0));
-      const q = n ? whole('.qp') * n + whole('.ql') : whole('.q');
-      S.cart[p.id] = q; const lp = linePrice(p, q);
-      tr.querySelector('.lt').textContent = q ? (lp.unpriced && !lp.amount ? '—' : money(lp.amount) + (lp.unpriced ? ' +' : '')) : '';
-      tr.querySelector('.pn').textContent = n && q ? `= ${num(q)} ${punit(p)}s${S.pallet[p.id] != null ? (q >= n ? ' · pallet rate' : ` · pallet rate at ${n}+`) : ''}` : '';
+    const val = el => Math.max(0, Math.floor(Number(el?.value) || 0));
+    for (const p of prods) {
+      const rows = [...main.querySelectorAll(`tr[data-pid="${p.id}"]`)]; if (!rows.length) continue;
+      const n = Number(p.units_per_pallet) || 0, row = k => rows.find(r => r.dataset.kind === k);
+      const pallets = n ? val(row('pal')?.querySelector('.qp')) : 0, singles = n ? val(row('bag')?.querySelector('.ql')) : val(row('one')?.querySelector('.q'));
+      const q = pallets * n + singles; S.cart[p.id] = q;
+      const lp = linePrice(p, q), each = q ? lp.amount / q : 0;   // pallet rate applies to every unit once q reaches a pallet
+      const show = (r, units) => { if (!r) return; r.querySelector('.lt').textContent = units ? (lp.unpriced && !lp.amount ? '—' : money(units * each)) : ''; };
+      if (n) {
+        show(row('pal'), pallets * n); show(row('bag'), singles);
+        row('pal').querySelector('.pn').textContent = pallets ? `= ${num(pallets * n)} ${punit(p)}s` : '';
+        row('bag').querySelector('.pn').textContent = singles && q >= n && S.pallet[p.id] != null ? 'at pallet rate' : '';
+      } else show(row('one'), q);
       if (q && lp.unpriced) unpriced = true;
       total += lp.amount;
       if (q > Math.max(0, stock[p.id] || 0)) short.push(pname(p));
-    });
+    }
     f_('o_total').textContent = money(total);
     f_('o_wt').textContent = `Estimated weight: ${num(weightOf(S.cart))} lb${unpriced ? ' · items marked “Call for price” are priced when we confirm' : ''}`;
     f_('o_warn').innerHTML = short.length ? `<div class="${backAllowed ? 'note' : 'err'}">More than we have in stock: ${esc(short.join(', '))}. ${backAllowed ? 'The extra will be backordered and filled from the next truck.' : 'Please lower the quantity.'}</div>` : '';
