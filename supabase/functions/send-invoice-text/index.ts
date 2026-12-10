@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
     if (!order_id || typeof site_url !== 'string' || !/^https:\/\//.test(site_url)) return json({ error: 'Bad request.' }, 400);
 
     const { data: o, error: oe } = await db.from('orders')
-      .select('id, total, status, invoice_token, customer:profiles(business_name, contact_name, phone)')
+      .select('id, total, status, invoice_token, customer_id, customer:profiles(business_name, contact_name, phone)')
       .eq('id', order_id).single();
     if (oe || !o) return json({ error: 'Order not found.' }, 404);
     if (o.status === 'cancelled') return json({ error: 'Cancelled orders have no invoice.' }, 400);
@@ -51,6 +51,9 @@ Deno.serve(async (req) => {
 
     // deno-lint-ignore no-explicit-any
     const c: any = o.customer ?? {};
+    // Customers only get texts if they ticked the opt-in box (stored on their login).
+    const { data: cu } = await db.auth.admin.getUserById(o.customer_id);
+    const optedIn = cu?.user?.user_metadata?.sms_opt_in === true;
     const link = `${site_url.split('?')[0].split('#')[0]}?invoice=${o.invoice_token}`;
     const total = '$' + Number(o.total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const company = st?.company_name || 'Alfalfa Depot';
@@ -62,6 +65,7 @@ Deno.serve(async (req) => {
     ];
     const sent: string[] = [], failed: string[] = [];
     for (const t of targets) {
+      if (t.label === 'customer' && !optedIn) { failed.push('customer: has not agreed to texts (Account page checkbox)'); continue; }
       if (!t.to) { failed.push(`${t.label}: no valid phone number`); continue; }
       const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
         method: 'POST',

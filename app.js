@@ -88,6 +88,8 @@ function priceLabel(p) {
 }
 const role = () => S.profile?.role;
 const isAdmin = () => role() === 'admin';
+const smsConsentText = () => `Text me order updates and invoices from ${S.settings.company_name || 'us'}. About one text per order. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help. Optional — you can order without it.`;
+const smsTermsLink = () => `<a href="${esc(location.pathname)}?terms=sms" target="_blank" rel="noopener">Text message terms &amp; privacy</a>`;
 const hasTexts = () => 'bookkeeper_phone' in (S.settings || {});
 const fresh = tok => tok === S.tok;
 const errText = e => e?.message || e?.error_description || String(e);
@@ -186,6 +188,7 @@ function renderTop() {
 function render() {
   S.tok++; main.onclick = main.oninput = main.onchange = main.onsubmit = null;
   if (notConfigured) return;
+  if (new URLSearchParams(location.search).get('terms') === 'sms') { S.route = ''; renderTop(); return viewSmsTerms(); }
   const invTok = new URLSearchParams(location.search).get('invoice');
   if (invTok) { S.route = ''; renderTop(); return viewPublicInvoice(invTok); }
   if (S.recovery) { S.route = ''; renderTop(); return viewReset(); }
@@ -220,7 +223,8 @@ function viewAuth() {
       <form id="authForm">
         ${up ? `<p><label for="a_bus">${t('business')}</label><input id="a_bus" required autocomplete="organization"></p>
           <p><label for="a_con">${t('contact')}</label><input id="a_con" required autocomplete="name"></p>
-          <p><label for="a_ph">${t('phone')}</label><input id="a_ph" type="tel" required autocomplete="tel"></p>` : ''}
+          <p><label for="a_ph">${t('phone')}</label><input id="a_ph" type="tel" required autocomplete="tel"></p>
+          <p><label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;color:var(--ink)"><input id="a_sms" type="checkbox" style="flex:none;margin-top:2px"> <span>${smsConsentText()} ${smsTermsLink()}</span></label></p>` : ''}
         <p><label for="a_em">${t('email')}</label><input id="a_em" type="email" required autocomplete="email"></p>
         <p><label for="a_pw">${t('password')}</label><input id="a_pw" type="password" required minlength="8" autocomplete="${up ? 'new-password' : 'current-password'}"></p>
         <div id="authMsg"></div>
@@ -248,7 +252,8 @@ function viewAuth() {
       if (up) {
         const { data, error } = await sb.auth.signUp({ email, password, options: {
           emailRedirectTo: location.origin + location.pathname,
-          data: { business_name: document.getElementById('a_bus').value.trim(), contact_name: document.getElementById('a_con').value.trim(), phone: document.getElementById('a_ph').value.trim() } } });
+          data: { business_name: document.getElementById('a_bus').value.trim(), contact_name: document.getElementById('a_con').value.trim(), phone: document.getElementById('a_ph').value.trim(),
+            sms_opt_in: document.getElementById('a_sms').checked, sms_opt_in_at: document.getElementById('a_sms').checked ? new Date().toISOString() : null } } });
         if (error) throw error;
         if (!data.session) msg('Account created. Check your email to confirm it, then sign in.');
       } else {
@@ -278,6 +283,7 @@ function accountForm() {
     <div><label for="f_con">${t('contact')}</label><input id="f_con" value="${esc(p.contact_name)}"></div>
     <div><label for="f_ph">${t('phone')}</label><input id="f_ph" type="tel" value="${esc(p.phone)}"></div></div>
     <p><label for="f_ad">${t('address')}</label><textarea id="f_ad">${esc(p.address)}</textarea></p>
+    <p><label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;color:var(--ink)"><input id="f_sms" type="checkbox" style="flex:none;margin-top:2px" ${S.user?.user_metadata?.sms_opt_in ? 'checked' : ''}> <span>${smsConsentText()} ${smsTermsLink()}</span></label></p>
     <p class="muted small">${t('email')}: ${esc(p.email)}</p><button type="submit">Save</button></form>`;
 }
 function bindAccount() {
@@ -288,6 +294,12 @@ function bindAccount() {
       const val = id => f_(id).value.trim();
       const patch = { business_name: val('f_bus'), contact_name: val('f_con'), phone: val('f_ph'), address: val('f_ad') };
       await must(sb.from('profiles').update(patch).eq('id', S.user.id));
+      const sms = f_('f_sms').checked;
+      if (sms !== !!S.user.user_metadata?.sms_opt_in) {
+        const { data, error } = await sb.auth.updateUser({ data: { sms_opt_in: sms, [sms ? 'sms_opt_in_at' : 'sms_opt_out_at']: new Date().toISOString() } });
+        if (error) throw error;
+        S.user = data.user;
+      }
       Object.assign(S.profile, patch); renderTop(); toast(t('saved'));
     });
   };
@@ -461,6 +473,17 @@ async function invoicePdf(o) {
   if (o.notes) { y += 26; d.setFont('helvetica', 'bold'); line('Notes', L); d.setFont('helvetica', 'normal'); y += 14; d.text(d.splitTextToSize(pdfText(o.notes), R - L), L, y); }
   d.setFontSize(9); d.setTextColor(110); d.text('Thank you for your business.', L, 750);
   return d;
+}
+
+function viewSmsTerms() {
+  const co = esc(S.settings.company_name || 'Alfalfa Depot');
+  main.innerHTML = `<div class="card" style="max-width:720px;margin:0 auto"><h1>Text message terms &amp; privacy</h1>
+    <p><b>What you'll get.</b> If you opt in when you create your ${co} wholesale account (or later on your Account page), we text you about your orders — mainly a link to your invoice when an order is completed. Expect about one text per order.</p>
+    <p><b>How to opt in.</b> Tick the box “Text me order updates and invoices” on the sign-up form or your Account page. It is optional; you can order without it.</p>
+    <p><b>How to stop.</b> Reply <b>STOP</b> to any text to stop all texts, or untick the box on your Account page. Reply <b>HELP</b> for help.</p>
+    <p><b>Cost.</b> Message and data rates may apply. ${co} does not charge for texts.</p>
+    <p><b>Privacy.</b> We use your mobile number only to send texts about your orders. We do not sell, rent or share your mobile number or text-messaging consent with third parties or affiliates for marketing. Our texting provider (Twilio) handles numbers only to deliver our messages.</p>
+    <p><b>Carriers</b> are not liable for delayed or undelivered messages.</p></div>`;
 }
 
 async function viewPublicInvoice(tok) {
