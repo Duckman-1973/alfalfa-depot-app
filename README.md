@@ -40,6 +40,8 @@ A web app with three kinds of logins:
 4. Reload the site. You'll see Orders, Inventory, Count, Trucks, Customers and Setup.
 
 ### 4. Finish setting it up
+- **Products are grouped into Hay and Pellets.** "Add hay product" / "Add pellet product" puts the new one at the end of that section; use ▲ ▼ to move it where you want. Customers see the same order. **Delete** removes a product (if it's already on past orders or trucks it is hidden instead, so those records stay correct).
+- **Pallet pricing (optional):** run `supabase-pallet-pricing.sql` once in the Supabase SQL Editor. A "Pallet price" column then appears in Setup; full pallets are charged at that price and loose bags at the bag price.
 - **Setup page:** enter your wholesale prices (blank = "Call for price"), check the bale weights (3x4x8 is set to ~1,100 lb and 2-string to ~65 lb; change them to match your bales), and set your truck capacity (default 48,000 lb). If you sell 2-string bales by the bundle, rename the unit to "bundle" and set the weight per bundle.
 - **Partners:** have each partner create an account, then on the **Customers** page set their role to **Partner** and click Save. They'll land on the inventory count screen and can switch to Spanish with the **ES** button.
 - **Customers:** they sign up on the site; new sign-ups appear at the top of the **Customers** page. Tick **Approved** and click Save.
@@ -53,7 +55,7 @@ A web app with three kinds of logins:
 ## Files
 - `index.html`, `styles.css`, `app.js` — the website (no build step).
 - `config.js` — your Supabase URL and public key.
-- `supabase/schema.sql` — tables, security rules, and the order/inventory/truck logic.
+- `schema.sql` — tables, security rules, and the order/inventory/truck logic.
 
 ## Security notes
 - All the rules live in the database (Row Level Security), so even someone poking at the website code can't see other customers' orders, prices (unless approved), or change stock.

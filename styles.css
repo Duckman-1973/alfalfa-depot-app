@@ -81,3 +81,6 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
   .stack td:empty{display:none}.stack td.n{text-align:start}.pal input{max-width:76px;flex-basis:76px}
   .who #whoName{display:none}
 }
+td.grp{background:var(--green-l);color:var(--green-d);font:700 14px Archivo,Inter,sans-serif;padding:7px 10px}
+@media(max-width:600px){.stack td.grp{padding-inline-start:10px}.stack td.grp::before{content:none}}
+.p_cat{min-width:100px}.p_lbs{min-width:80px}

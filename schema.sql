@@ -53,7 +53,8 @@ create table if not exists public.products (
 -- Prices live in their own table so only approved customers (and admins) can read them.
 create table if not exists public.product_prices (
   product_id      int primary key references public.products(id) on delete cascade,
-  wholesale_price numeric
+  wholesale_price numeric,
+  pallet_price    numeric          -- price for a full pallet (bagged products)
 );
 
 create table if not exists public.inventory (
@@ -97,6 +98,7 @@ create table if not exists public.order_items (
   product_id int not null references public.products(id),
   qty        numeric not null check (qty > 0),
   unit_price numeric,
+  line_total numeric,
   primary key (order_id, product_id)
 );
 
@@ -222,7 +224,7 @@ create or replace function public.place_order(
 returns bigint language plpgsql security definer set search_path = public as $$
 declare
   v_uid uuid := auth.uid();
-  v_order bigint; r record; v_price numeric; v_onhand numeric; v_total numeric := 0; v_allow boolean;
+  v_order bigint; r record; v_price numeric; v_pallet numeric; v_per int; v_line numeric; v_onhand numeric; v_total numeric := 0; v_allow boolean;
 begin
   if v_uid is null then raise exception 'Please sign in first.'; end if;
   if not (is_admin() or exists (select 1 from profiles where id = v_uid and approved)) then
@@ -246,7 +248,14 @@ begin
     continue when r.qty is null or r.qty <= 0;
     if r.qty <> trunc(r.qty) then raise exception 'Quantities must be whole numbers.'; end if;
     if not exists (select 1 from products where id = r.pid and active) then raise exception 'Unknown product.'; end if;
-    select wholesale_price into v_price from product_prices where product_id = r.pid;
+    select pp.wholesale_price, pp.pallet_price, p.units_per_pallet into v_price, v_pallet, v_per
+      from products p left join product_prices pp on pp.product_id = p.id where p.id = r.pid;
+    -- full pallets at the pallet price (when set), the rest at the regular price
+    if v_pallet is not null and coalesce(v_per, 0) > 0 then
+      v_line := floor(r.qty / v_per) * v_pallet + mod(r.qty, v_per) * coalesce(v_price, 0);
+    else
+      v_line := r.qty * coalesce(v_price, 0);
+    end if;
 
     insert into inventory (location_id, product_id, qty) values (p_location, r.pid, 0) on conflict do nothing;
     select qty into v_onhand from inventory where location_id = p_location and product_id = r.pid for update;
@@ -255,8 +264,8 @@ begin
     end if;
 
     perform _move_stock(p_location, r.pid, -r.qty, 'order', v_order::text);
-    insert into order_items (order_id, product_id, qty, unit_price) values (v_order, r.pid, r.qty, v_price);
-    v_total := v_total + r.qty * coalesce(v_price, 0);
+    insert into order_items (order_id, product_id, qty, unit_price, line_total) values (v_order, r.pid, r.qty, v_price, v_line);
+    v_total := v_total + v_line;
   end loop;
 
   if not exists (select 1 from order_items where order_id = v_order) then

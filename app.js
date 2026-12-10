@@ -67,6 +67,25 @@ const lname = id => S.locations.find(l => l.id === Number(id))?.name || '—';
 const badge = s => `<span class="badge b-${esc(s)}">${esc(t('st_' + s))}</span>`;
 const weightOf = items => Object.entries(items).reduce((a, [pid, q]) => a + (Number(q) || 0) * Number(prod(pid)?.lbs_per_unit || 0), 0);
 const qtyText = (p, q) => `${num(q)} ${esc(punit(p))}${p?.units_per_pallet && q >= p.units_per_pallet ? ` <span class="muted small">(${num(q / p.units_per_pallet)} ${esc(t('pallets'))})</span>` : ''}`;
+// Price for q units: full pallets at the pallet price (when set), the rest at the unit price.
+// Returns { amount, unpriced } — unpriced is true when part of the line has no price yet.
+function linePrice(p, q) {
+  const n = Number(p?.units_per_pallet) || 0, pal = S.pallet[p?.id], unit = S.prices[p?.id];
+  let full = 0, rest = q;
+  if (n && pal != null) { full = Math.floor(q / n); rest = q % n; }
+  return { amount: full * Number(pal || 0) + rest * Number(unit || 0), unpriced: rest > 0 && unit == null };
+}
+const CATS = [['hay', 'Hay', 'Heno'], ['pellets', 'Pellets', 'Pellet']];
+// Products in display order: grouped by section (hay, then pellets), then by their sort number.
+function groupedProducts(list) {
+  return CATS.map(([key, en, es]) => [key, S.lang === 'es' ? es : en, list.filter(p => (p.category || 'hay') === key)]).filter(g => g[2].length);
+}
+const ordered = list => groupedProducts(list).flatMap(g => g[2]);
+function priceLabel(p) {
+  const unit = S.prices[p.id], pal = S.pallet[p.id];
+  const a = unit == null ? '<span class="muted small">Call for price</span>' : `${money(unit)}<span class="muted small">/${esc(punit(p))}</span>`;
+  return a + (p.units_per_pallet && pal != null ? `<div class="small">${money(pal)}<span class="muted">/pallet of ${num(p.units_per_pallet)}</span></div>` : '');
+}
 const role = () => S.profile?.role;
 const isAdmin = () => role() === 'admin';
 const fresh = tok => tok === S.tok;
@@ -122,7 +141,7 @@ async function loadCommon() {
   ]);
   if (pr.error) throw pr.error;
   S.settings = st.data || {}; S.products = pr.data || [];
-  S.profile = null; S.prices = {}; S.locations = [];
+  S.profile = null; S.prices = {}; S.pallet = {}; S.hasPallet = false; S.locations = [];
   if (S.user) {
     const [pf, pp, lo] = await Promise.all([
       sb.from('profiles').select('*').eq('id', S.user.id).maybeSingle(),
@@ -130,7 +149,7 @@ async function loadCommon() {
       sb.from('locations').select('*').order('sort').order('id'),
     ]);
     S.profile = pf.data; S.locations = lo.data || [];
-    (pp.data || []).forEach(r => (S.prices[r.product_id] = r.wholesale_price));
+    (pp.data || []).forEach(r => { S.prices[r.product_id] = r.wholesale_price; S.pallet[r.product_id] = r.pallet_price ?? null; if ('pallet_price' in r) S.hasPallet = true; });
   }
   document.getElementById('brandName').textContent = S.settings.company_name || 'Alfalfa Wholesale';
   document.title = S.settings.company_name || 'Alfalfa Wholesale';
@@ -182,7 +201,7 @@ function render() {
 
 // ---------------------------------------------------------------- auth
 function catalogHtml(showPrices) {
-  return `<ul class="cat">${S.products.filter(p => p.active).map(p => `<li><b>${esc(pname(p))}</b>
+  return `<ul class="cat">${ordered(S.products.filter(p => p.active)).map(p => `<li><b>${esc(pname(p))}</b>
     <span class="muted small"> · ${esc(punit(p))}${p.lbs_per_unit ? ` · ~${num(p.lbs_per_unit)} lb` : ''}${p.units_per_pallet ? ` · ${num(p.units_per_pallet)} per pallet` : ''}</span>
     ${showPrices ? `<span style="float:right">${money(S.prices[p.id])}</span>` : ''}</li>`).join('') || `<li class="muted">—</li>`}</ul>`;
 }
@@ -285,7 +304,7 @@ VIEWS.order = async () => {
   const locs = S.locations.filter(l => l.active && l.customer_can_order);
   if (!locs.length) { main.innerHTML = `<div class="card">No locations are taking orders right now.</div>`; return; }
   if (!locs.some(l => l.id === S.orderLoc)) S.orderLoc = locs[0].id;
-  const prods = S.products.filter(p => p.active);
+  const prods = ordered(S.products.filter(p => p.active));
   main.innerHTML = `<p class="muted">${t('loading')}</p>`;
   const stock = {};
   (await must(sb.from('inventory').select('product_id,qty').eq('location_id', S.orderLoc))).forEach(r => (stock[r.product_id] = Number(r.qty)));
@@ -294,13 +313,13 @@ VIEWS.order = async () => {
   main.innerHTML = `<div class="head"><h1>Place an order</h1></div>
   <div class="hero" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
     <div class="card scroll"><table class="stack"><thead><tr><th>Product</th><th class="n">Price</th><th class="n">Available</th><th>Quantity</th><th class="n">Line total</th></tr></thead><tbody>
-    ${prods.map(p => { const av = Math.max(0, stock[p.id] || 0); return `<tr data-pid="${p.id}">
+    ${groupedProducts(prods).map(([, label, list]) => `<tr><td colspan="5" class="grp">${esc(label)}</td></tr>` + list.map(p => { const av = Math.max(0, stock[p.id] || 0); return `<tr data-pid="${p.id}">
       <td><b>${esc(pname(p))}</b><div class="muted small">per ${esc(punit(p))}${p.lbs_per_unit ? ` · ~${num(p.lbs_per_unit)} lb` : ''}</div></td>
-      <td class="n">${S.prices[p.id] == null ? '<span class="muted small">Call for price</span>' : money(S.prices[p.id])}</td>
+      <td class="n">${priceLabel(p)}</td>
       <td class="n">${av ? num(av) : '<span class="muted">0</span>'}</td>
       <td><div class="pal"><input class="num q" type="number" min="0" step="1" inputmode="numeric" value="${S.cart[p.id] || ''}" aria-label="Quantity of ${esc(pname(p))}">
         ${p.units_per_pallet ? `<button type="button" class="light sm addpal">+1 pallet</button>` : ''}</div><div class="small pn"></div></td>
-      <td class="n lt"></td></tr>`; }).join('')}
+      <td class="n lt"></td></tr>`; }).join('')).join('')}
     </tbody></table></div>
     <form id="of" class="card">
       <p><label for="o_loc">Pick up from / ship from</label><select id="o_loc">${locs.map(l => `<option value="${l.id}" ${l.id === S.orderLoc ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></p>
@@ -317,11 +336,11 @@ VIEWS.order = async () => {
     let total = 0, unpriced = false, short = [];
     main.querySelectorAll('tr[data-pid]').forEach(tr => {
       const p = prod(tr.dataset.pid), q = Math.max(0, Math.floor(Number(tr.querySelector('.q').value) || 0));
-      S.cart[p.id] = q; const price = S.prices[p.id];
-      tr.querySelector('.lt').textContent = q ? (price == null ? '—' : money(q * price)) : '';
+      S.cart[p.id] = q; const lp = linePrice(p, q);
+      tr.querySelector('.lt').textContent = q ? (lp.unpriced && !lp.amount ? '—' : money(lp.amount) + (lp.unpriced ? ' +' : '')) : '';
       tr.querySelector('.pn').textContent = p.units_per_pallet && q ? `= ${num(q / p.units_per_pallet)} pallets` : '';
-      if (q && price == null) unpriced = true;
-      total += q * (price || 0);
+      if (q && lp.unpriced) unpriced = true;
+      total += lp.amount;
       if (q > Math.max(0, stock[p.id] || 0)) short.push(pname(p));
     });
     f_('o_total').textContent = money(total);
@@ -360,7 +379,7 @@ function orderCard(o, admin) {
     <div class="muted small">${esc(lname(o.location_id))} · ${o.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'} · needed by ${day(o.need_by)} · placed ${stamp(o.created_at)}
       ${admin ? `<br>${esc(c.contact_name || '')}${c.phone ? ` · ${esc(c.phone)}` : ''}${c.email ? ` · ${esc(c.email)}` : ''}` : ''}</div>
     ${o.fulfillment === 'delivery' && o.delivery_address ? `<div class="small"><b>Deliver to:</b> ${esc(o.delivery_address)}</div>` : ''}
-    <ul class="items">${(o.order_items || []).map(i => `<li><span>${qtyText(prod(i.product_id), i.qty)} — ${esc(pname(prod(i.product_id)))}</span><span>${i.unit_price == null ? '—' : money(i.qty * i.unit_price)}</span></li>`).join('')}</ul>
+    <ul class="items">${(o.order_items || []).map(i => `<li><span>${qtyText(prod(i.product_id), i.qty)} — ${esc(pname(prod(i.product_id)))}</span><span>${i.line_total != null ? money(i.line_total) : i.unit_price == null ? '—' : money(i.qty * i.unit_price)}</span></li>`).join('')}</ul>
     ${o.notes ? `<div class="small"><b>Notes:</b> ${esc(o.notes)}</div>` : ''}
     <div class="head" style="margin:10px 0 0"><b>${money(o.total)}</b>
       <div class="btns">${admin && !['completed', 'cancelled'].includes(o.status) ? `
@@ -387,7 +406,7 @@ function bindOrderActions(reload) {
 VIEWS.my = async () => {
   const tok = S.tok;
   main.innerHTML = `<p class="muted">${t('loading')}</p>`;
-  const rows = await must(sb.from('orders').select('*, order_items(product_id,qty,unit_price)').eq('customer_id', S.user.id).order('created_at', { ascending: false }).limit(100));
+  const rows = await must(sb.from('orders').select('*, order_items(*)').eq('customer_id', S.user.id).order('created_at', { ascending: false }).limit(100));
   if (!fresh(tok)) return;
   main.innerHTML = `<div class="head"><h1>My orders</h1><a href="#order"><button type="button">New order</button></a></div>
     ${rows.length ? rows.map(o => orderCard(o, false)).join('') : `<div class="card muted">No orders yet.</div>`}`;
@@ -398,7 +417,7 @@ VIEWS.my = async () => {
 VIEWS.orders = async () => {
   const tok = S.tok;
   main.innerHTML = `<p class="muted">${t('loading')}</p>`;
-  const rows = await must(sb.from('orders').select('*, customer:profiles(business_name,contact_name,phone,email), order_items(product_id,qty,unit_price)').order('created_at', { ascending: false }).limit(400));
+  const rows = await must(sb.from('orders').select('*, customer:profiles(business_name,contact_name,phone,email), order_items(*)').order('created_at', { ascending: false }).limit(400));
   if (!fresh(tok)) return;
   const open = rows.filter(o => ['new', 'confirmed', 'ready'].includes(o.status));
   const filters = { open: ['Open', o => ['new', 'confirmed', 'ready'].includes(o.status)], new: ['New', o => o.status === 'new'],
@@ -406,7 +425,7 @@ VIEWS.orders = async () => {
   const shown = rows.filter(filters[S.ordFilter][1]).filter(o => !S.ordLoc || o.location_id === Number(S.ordLoc));
   const wh = S.locations.filter(l => l.customer_can_order);
   const sums = {}; open.forEach(o => o.order_items.forEach(i => { const k = i.product_id + ':' + o.location_id; sums[k] = (sums[k] || 0) + Number(i.qty); }));
-  const usedProds = S.products.filter(p => wh.some(l => sums[p.id + ':' + l.id]));
+  const usedProds = ordered(S.products).filter(p => wh.some(l => sums[p.id + ':' + l.id]));
   const dueSoon = open.filter(o => o.need_by && o.need_by <= today()).length;
   main.innerHTML = `<div class="head"><h1>Orders</h1><button type="button" class="light" id="refresh">Refresh</button></div>
     <div class="stats"><div class="stat"><b>${rows.filter(o => o.status === 'new').length}</b>new — need confirming</div>
@@ -442,7 +461,7 @@ VIEWS.count = async () => {
   ]);
   if (!fresh(tok)) return;
   const by = {}; inv.forEach(r => (by[r.product_id] = r));
-  const prods = S.products.filter(p => p.active);
+  const prods = ordered(S.products.filter(p => p.active));
   main.innerHTML = `<div class="head"><h1>${t('count_title')}</h1>
       <div style="min-width:220px"><label for="c_loc">${t('location')}</label><select id="c_loc">${locs.map(l => `<option value="${l.id}" ${l.id === S.countLoc ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
     <p class="muted">${t('count_help')}</p>
@@ -539,7 +558,7 @@ VIEWS.inventory = async () => {
   main.innerHTML = `<p class="muted">${t('loading')}</p>`;
   const [inv, log] = await Promise.all([must(sb.from('inventory').select('*')), must(sb.from('inventory_log').select('*').order('at', { ascending: false }).limit(60))]);
   if (!fresh(tok)) return;
-  const locs = S.locations.filter(l => l.active), prods = S.products.filter(p => p.active);
+  const locs = S.locations.filter(l => l.active), prods = ordered(S.products.filter(p => p.active));
   const q = (l, p) => inv.find(r => r.location_id === l && r.product_id === p);
   if (!locs.some(l => l.id === S.invLoc)) S.invLoc = (locs.find(l => l.kind === 'warehouse') || locs[0])?.id;
   main.innerHTML = `<div class="head"><h1>Inventory</h1><a href="#count"><button type="button" class="light">Enter a count</button></a></div>
@@ -578,7 +597,7 @@ VIEWS.trucks = async () => {
   const all = [...active, ...closed];
   const items = all.length ? await must(sb.from('truck_items').select('*').in('truck_id', all.map(x => x.id))) : [];
   if (!fresh(tok)) return;
-  const prods = S.products.filter(p => p.active);
+  const prods = ordered(S.products.filter(p => p.active));
   const wh = S.locations.filter(l => l.active && l.kind === 'warehouse'), mx = S.locations.filter(l => l.active && l.kind === 'mexico');
   const onHand = (l, p) => Number(inv.find(r => r.location_id === l && r.product_id === p)?.qty || 0);
   const minOf = (l, p) => Number(inv.find(r => r.location_id === l && r.product_id === p)?.reorder_point || 0);
@@ -702,14 +721,17 @@ VIEWS.setup = () => {
     <div><label for="s_cap">Truck capacity (lb)</label><input id="s_cap" type="number" min="1" value="${esc(s.truck_capacity_lbs)}"></div>
     <div><label style="display:flex;gap:8px;align-items:center"><input id="s_bo" type="checkbox" ${s.allow_backorders !== false ? 'checked' : ''}> Let customers order more than is in stock (backorders)</label></div></div>
     <button type="submit" style="margin-top:12px">Save settings</button></form>
-  <div class="card scroll"><h2>Products &amp; wholesale prices</h2><p class="muted small">Leave a price blank to show “Call for price”. Spanish names are what your partners see.</p>
-    <table class="stack"><thead><tr><th>Name</th><th>Spanish name</th><th>Unit / ES</th><th>lb per unit</th><th>Per pallet</th><th>Price</th><th>Active</th><th></th></tr></thead><tbody>
-    ${S.products.map(p => `<tr data-pid="${p.id}"><td><input class="p_name" value="${esc(p.name)}" aria-label="Name"></td><td><input class="p_es" value="${esc(p.name_es)}" aria-label="Spanish name"></td>
+  <div class="card scroll"><h2>Products &amp; wholesale prices</h2><p class="muted small">Use ▲ ▼ to set the order customers see. Leave a price blank to show “Call for price”. Spanish names are what your partners see.${S.hasPallet ? ' Pallet price is what a full pallet costs; extra loose bags are charged at the regular price.' : ''}</p>
+    <table class="stack"><thead><tr><th>Order</th><th>Section</th><th>Name</th><th>Spanish name</th><th>Unit / ES</th><th>lb per unit</th><th>Per pallet</th><th>Price</th>${S.hasPallet ? '<th>Pallet price</th>' : ''}<th>Active</th><th></th></tr></thead><tbody>
+    ${groupedProducts(S.products).map(([key, label, all]) => `<tr><td colspan="${S.hasPallet ? 11 : 10}" class="grp">${esc(label)}</td></tr>` + all.map((p, i) => `<tr data-pid="${p.id}"><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="light sm" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} up">▲</button><button type="button" class="light sm" data-move="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} down">▼</button></div></td>
+      <td><select class="p_cat" aria-label="Section">${CATS.map(([k, en]) => `<option value="${k}" ${k === (p.category || 'hay') ? 'selected' : ''}>${en}</option>`).join('')}</select></td>
+      <td><input class="p_name" value="${esc(p.name)}" aria-label="Name"></td><td><input class="p_es" value="${esc(p.name_es)}" aria-label="Spanish name"></td>
       <td><div class="pal"><input class="p_unit" value="${esc(p.unit)}" aria-label="Unit"><input class="p_unit_es" value="${esc(p.unit_es)}" aria-label="Spanish unit"></div></td>
       <td><input class="num p_lbs" type="number" min="0" value="${esc(p.lbs_per_unit)}" aria-label="lb per unit"></td><td><input class="num p_pal" type="number" min="0" value="${esc(p.units_per_pallet ?? '')}" aria-label="Units per pallet"></td>
       <td><input class="num p_price" type="number" min="0" step="0.01" value="${esc(S.prices[p.id] ?? '')}" aria-label="Wholesale price"></td>
-      <td><input type="checkbox" class="p_act" ${p.active ? 'checked' : ''} aria-label="Active"></td><td><button type="button" class="sm" data-saveprod>Save</button></td></tr>`).join('')}
-    </tbody></table><div class="btns" style="margin-top:12px"><button type="button" class="light" id="addProd">Add product</button></div></div>
+      ${S.hasPallet ? `<td><input class="num p_palprice" type="number" min="0" step="0.01" value="${esc(S.pallet[p.id] ?? '')}" aria-label="Price for a full pallet" ${p.units_per_pallet ? '' : 'disabled title="Set Per pallet first"'}></td>` : ''}
+      <td><input type="checkbox" class="p_act" ${p.active ? 'checked' : ''} aria-label="Active"></td><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="sm" data-saveprod>Save</button><button type="button" class="danger sm" data-delprod>Delete</button></div></td></tr>`).join('')).join('')}
+    </tbody></table><div class="btns" style="margin-top:12px">${CATS.map(([k, en]) => `<button type="button" class="light" data-addprod="${k}">Add ${en.toLowerCase()} product</button>`).join('')}</div></div>
   <div class="card scroll"><h2>Locations</h2><p class="muted small">“Mexico” locations are where partners enter counts. Customers can order from locations with “Customers order here” checked.</p>
     <table class="stack"><thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Customers order here</th><th>Active</th><th></th></tr></thead><tbody>
     ${S.locations.map(l => `<tr data-lid="${l.id}"><td><input class="l_code" value="${esc(l.code)}" aria-label="Code"></td><td><input class="l_name" value="${esc(l.name)}" aria-label="Name"></td>
@@ -727,22 +749,50 @@ VIEWS.setup = () => {
   };
   main.onclick = async e => {
     const tr = e.target.closest('tr'), v = c => tr.querySelector(c);
+    const mv = e.target.closest('[data-move]');
+    if (mv) await busy(mv, async () => {
+      // Renumber everything in display order, swap with the neighbour in the same section, save only changed rows.
+      const list = ordered(S.products), i = list.findIndex(p => p.id === Number(tr.dataset.pid)), j = i + Number(mv.dataset.move);
+      if (j < 0 || j >= list.length || (list[j].category || 'hay') !== (list[i].category || 'hay')) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      for (const [k, p] of list.entries()) if (p.sort !== k + 1) await must(sb.from('products').update({ sort: k + 1 }).eq('id', p.id));
+      await reload();
+    });
     if (e.target.matches('[data-saveprod]')) await busy(e.target, async () => {
       const id = Number(tr.dataset.pid), price = v('.p_price').value;
-      await must(sb.from('products').update({ name: v('.p_name').value.trim(), name_es: v('.p_es').value.trim(), unit: v('.p_unit').value.trim(), unit_es: v('.p_unit_es').value.trim(),
+      await must(sb.from('products').update({ category: v('.p_cat').value, name: v('.p_name').value.trim(), name_es: v('.p_es').value.trim(), unit: v('.p_unit').value.trim(), unit_es: v('.p_unit_es').value.trim(),
         lbs_per_unit: Number(v('.p_lbs').value) || 0, units_per_pallet: Number(v('.p_pal').value) || null, active: v('.p_act').checked }).eq('id', id));
-      await must(sb.from('product_prices').upsert({ product_id: id, wholesale_price: price === '' ? null : Number(price) }));
+      const priceRow = { product_id: id, wholesale_price: price === '' ? null : Number(price) };
+      if (S.hasPallet) { const pp = v('.p_palprice').value; priceRow.pallet_price = pp === '' ? null : Number(pp); }
+      await must(sb.from('product_prices').upsert(priceRow));
       toast(t('saved')); await reload();
     });
     if (e.target.matches('[data-saveloc]')) await busy(e.target, async () => {
       await must(sb.from('locations').update({ code: v('.l_code').value.trim(), name: v('.l_name').value.trim(), kind: v('.l_kind').value, customer_can_order: v('.l_co').checked, active: v('.l_act').checked }).eq('id', Number(tr.dataset.lid)));
       toast(t('saved')); await reload();
     });
-    if (e.target.id === 'addProd') await busy(e.target, async () => {
-      const p = await must(sb.from('products').insert({ sku: 'NEW-' + Date.now().toString(36).toUpperCase(), name: 'New product', sort: S.products.length + 1 }).select('id').single());
+    const addBtn = e.target.closest('[data-addprod]');
+    if (addBtn) await busy(addBtn, async () => {
+      const cat = addBtn.dataset.addprod, sec = ordered(S.products).filter(p => (p.category || 'hay') === cat);
+      const p = await must(sb.from('products').insert({ sku: 'NEW-' + Date.now().toString(36).toUpperCase(), name: 'New product', category: cat,
+        unit: cat === 'hay' ? 'bale' : 'bag', unit_es: cat === 'hay' ? 'paca' : 'saco',
+        sort: sec.length ? Math.max(...sec.map(x => x.sort || 0)) + 1 : Math.max(0, ...S.products.map(x => x.sort || 0)) + 1 }).select('id').single());
       await must(sb.from('product_prices').upsert({ product_id: p.id, wholesale_price: null }));
-      toast('Product added — fill in its details below'); await reload();
+      toast('Product added at the end of its section — fill in its details, then use ▲ to move it'); await reload();
     });
+    if (e.target.matches('[data-delprod]')) {
+      const id = Number(tr.dataset.pid), name = prod(id)?.name || 'this product';
+      if (!confirm(`Delete “${name}”? Its stock counts and price are removed too. This can't be undone.`)) return;
+      await busy(e.target, async () => {
+        const { error } = await sb.from('products').delete().eq('id', id);
+        if (error && error.code === '23503') {   // still on past orders or trucks: hide it instead
+          await must(sb.from('products').update({ active: false }).eq('id', id));
+          toast(`“${name}” is on past orders or trucks, so it was hidden instead of deleted.`);
+        } else if (error) throw error;
+        else toast(`“${name}” deleted`);
+        await reload();
+      });
+    }
     if (e.target.id === 'addLoc') await busy(e.target, async () => {
       await must(sb.from('locations').insert({ code: 'LOC' + (S.locations.length + 1) + '-' + Date.now().toString(36).slice(-3).toUpperCase(), name: 'New location', sort: S.locations.length + 1 }));
       toast('Location added — rename it below'); await reload();
