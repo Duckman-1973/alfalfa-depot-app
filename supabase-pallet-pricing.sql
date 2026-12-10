@@ -1,5 +1,5 @@
 -- Pallet pricing for bagged pellets (run once in the Supabase SQL Editor).
--- Adds a price for a full pallet; orders charge full pallets at that price and loose bags at the bag price.
+-- Adds a pallet rate: orders of a full pallet or more (e.g. 40+ bags) pay that rate on every bag; smaller orders pay the bag price.
 alter table public.product_prices add column if not exists pallet_price numeric;
 alter table public.order_items add column if not exists line_total numeric;
 
@@ -35,9 +35,9 @@ begin
     if not exists (select 1 from products where id = r.pid and active) then raise exception 'Unknown product.'; end if;
     select pp.wholesale_price, pp.pallet_price, p.units_per_pallet into v_price, v_pallet, v_per
       from products p left join product_prices pp on pp.product_id = p.id where p.id = r.pid;
-    -- full pallets at the pallet price (when set), the rest at the regular price
-    if v_pallet is not null and coalesce(v_per, 0) > 0 then
-      v_line := floor(r.qty / v_per) * v_pallet + mod(r.qty, v_per) * coalesce(v_price, 0);
+    -- buying a full pallet's worth or more (e.g. 40+ bags) gets the pallet rate on every unit
+    if v_pallet is not null and coalesce(v_per, 0) > 0 and r.qty >= v_per then
+      v_line := r.qty * v_pallet;
     else
       v_line := r.qty * coalesce(v_price, 0);
     end if;

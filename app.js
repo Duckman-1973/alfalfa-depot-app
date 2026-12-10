@@ -67,13 +67,12 @@ const lname = id => S.locations.find(l => l.id === Number(id))?.name || '—';
 const badge = s => `<span class="badge b-${esc(s)}">${esc(t('st_' + s))}</span>`;
 const weightOf = items => Object.entries(items).reduce((a, [pid, q]) => a + (Number(q) || 0) * Number(prod(pid)?.lbs_per_unit || 0), 0);
 const qtyText = (p, q) => `${num(q)} ${esc(punit(p))}${p?.units_per_pallet && q >= p.units_per_pallet ? ` <span class="muted small">(${num(q / p.units_per_pallet)} ${esc(t('pallets'))})</span>` : ''}`;
-// Price for q units: full pallets at the pallet price (when set), the rest at the unit price.
-// Returns { amount, unpriced } — unpriced is true when part of the line has no price yet.
+// Price for q units. Buying a full pallet's worth or more (e.g. 40+ bags) gets the pallet rate on EVERY unit;
+// fewer than that pay the regular unit price. Returns { amount, unpriced }.
 function linePrice(p, q) {
-  const n = Number(p?.units_per_pallet) || 0, pal = S.pallet[p?.id], unit = S.prices[p?.id];
-  let full = 0, rest = q;
-  if (n && pal != null) { full = Math.floor(q / n); rest = q % n; }
-  return { amount: full * Number(pal || 0) + rest * Number(unit || 0), unpriced: rest > 0 && unit == null };
+  const n = Number(p?.units_per_pallet) || 0, rate = S.pallet[p?.id], unit = S.prices[p?.id];
+  if (n && rate != null && q >= n) return { amount: q * Number(rate), unpriced: false };
+  return { amount: q * Number(unit || 0), unpriced: q > 0 && unit == null };
 }
 const CATS = [['hay', 'Hay', 'Heno'], ['pellets', 'Pellets', 'Pellet']];
 // Products in display order: grouped by section (hay, then pellets), then by their sort number.
@@ -84,7 +83,7 @@ const ordered = list => groupedProducts(list).flatMap(g => g[2]);
 function priceLabel(p) {
   const unit = S.prices[p.id], pal = S.pallet[p.id];
   const a = unit == null ? '<span class="muted small">Call for price</span>' : `${money(unit)}<span class="muted small">/${esc(punit(p))}</span>`;
-  return a + (p.units_per_pallet && pal != null ? `<div class="small">${money(pal)}<span class="muted">/pallet of ${num(p.units_per_pallet)}</span></div>` : '');
+  return a + (p.units_per_pallet && pal != null ? `<div class="small">${money(pal)}<span class="muted">/${esc(punit(p))} for ${num(p.units_per_pallet)}+</span></div>` : '');
 }
 const role = () => S.profile?.role;
 const isAdmin = () => role() === 'admin';
@@ -834,15 +833,15 @@ VIEWS.setup = () => {
     ${hasTexts() ? `<div class="row" style="margin-top:12px"><div><label for="s_bk">Bookkeeper's cell phone (gets every invoice text)</label><input id="s_bk" type="tel" value="${esc(s.bookkeeper_phone)}" placeholder="210-555-1234"></div>
       <div><label style="display:flex;gap:8px;align-items:center"><input id="s_ti" type="checkbox" ${s.text_invoices !== false ? 'checked' : ''}> Text the invoice to the customer and bookkeeper when an order is marked Completed</label></div></div>` : ''}
     <button type="submit" style="margin-top:12px">Save settings</button></form>
-  <div class="card scroll"><h2>Products &amp; wholesale prices</h2><p class="muted small">Use ▲ ▼ to set the order customers see. Leave a price blank to show “Call for price”. Spanish names are what your partners see.${S.hasPallet ? ' Pallet price is what a full pallet costs; extra loose bags are charged at the regular price.' : ''}</p>
-    <table class="stack"><thead><tr><th>Order</th><th>Section</th><th>Name</th><th>Spanish name</th><th>Unit / ES</th><th>lb per unit</th><th>Per pallet</th><th>Price</th>${S.hasPallet ? '<th>Pallet price</th>' : ''}<th>Active</th><th></th></tr></thead><tbody>
+  <div class="card scroll"><h2>Products &amp; wholesale prices</h2><p class="muted small">Use ▲ ▼ to set the order customers see. Leave a price blank to show “Call for price”. Spanish names are what your partners see.${S.hasPallet ? ' Pallet rate is the price per bag when a customer buys a full pallet or more (e.g. 40+ bags) — every bag in that order gets it.' : ''}</p>
+    <table class="stack"><thead><tr><th>Order</th><th>Section</th><th>Name</th><th>Spanish name</th><th>Unit / ES</th><th>lb per unit</th><th>Per pallet</th><th>Price</th>${S.hasPallet ? '<th>Pallet rate (each)</th>' : ''}<th>Active</th><th></th></tr></thead><tbody>
     ${groupedProducts(S.products).map(([key, label, all]) => `<tr><td colspan="${S.hasPallet ? 11 : 10}" class="grp">${esc(label)}</td></tr>` + all.map((p, i) => `<tr data-pid="${p.id}"><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="light sm" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} up">▲</button><button type="button" class="light sm" data-move="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} down">▼</button></div></td>
       <td><select class="p_cat" aria-label="Section">${CATS.map(([k, en]) => `<option value="${k}" ${k === (p.category || 'hay') ? 'selected' : ''}>${en}</option>`).join('')}</select></td>
       <td><input class="p_name" value="${esc(p.name)}" aria-label="Name"></td><td><input class="p_es" value="${esc(p.name_es)}" aria-label="Spanish name"></td>
       <td><div class="pal"><input class="p_unit" value="${esc(p.unit)}" aria-label="Unit"><input class="p_unit_es" value="${esc(p.unit_es)}" aria-label="Spanish unit"></div></td>
       <td><input class="num p_lbs" type="number" min="0" value="${esc(p.lbs_per_unit)}" aria-label="lb per unit"></td><td><input class="num p_pal" type="number" min="0" value="${esc(p.units_per_pallet ?? '')}" aria-label="Units per pallet"></td>
       <td><input class="num p_price" type="number" min="0" step="0.01" value="${esc(S.prices[p.id] ?? '')}" aria-label="Wholesale price"></td>
-      ${S.hasPallet ? `<td><input class="num p_palprice" type="number" min="0" step="0.01" value="${esc(S.pallet[p.id] ?? '')}" aria-label="Price for a full pallet" ${p.units_per_pallet ? '' : 'disabled title="Set Per pallet first"'}></td>` : ''}
+      ${S.hasPallet ? `<td><input class="num p_palprice" type="number" min="0" step="0.01" value="${esc(S.pallet[p.id] ?? '')}" aria-label="Price per unit when buying a pallet or more" ${p.units_per_pallet ? '' : 'disabled title="Set Per pallet first"'}></td>` : ''}
       <td><input type="checkbox" class="p_act" ${p.active ? 'checked' : ''} aria-label="Active"></td><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="sm" data-saveprod>Save</button><button type="button" class="danger sm" data-delprod>Delete</button></div></td></tr>`).join('')).join('')}
     </tbody></table><div class="btns" style="margin-top:12px">${CATS.map(([k, en]) => `<button type="button" class="light" data-addprod="${k}">Add ${en.toLowerCase()} product</button>`).join('')}</div></div>
   <div class="card scroll"><h2>Locations</h2><p class="muted small">“Mexico” locations are where partners enter counts. Customers can order from locations with “Customers order here” checked.</p>

@@ -41,7 +41,7 @@ A web app with three kinds of logins:
 
 ### 4. Finish setting it up
 - **Products are grouped into Hay and Pellets.** "Add hay product" / "Add pellet product" puts the new one at the end of that section; use ▲ ▼ to move it where you want. Customers see the same order. **Delete** removes a product (if it's already on past orders or trucks it is hidden instead, so those records stay correct).
-- **Pallet pricing (optional):** run `supabase-pallet-pricing.sql` once in the Supabase SQL Editor. A "Pallet price" column then appears in Setup; full pallets are charged at that price and loose bags at the bag price.
+- **Pallet pricing (optional):** run `supabase-pallet-pricing.sql` once in the Supabase SQL Editor. A "Pallet rate (each)" column then appears in Setup: orders of a full pallet or more (e.g. 40+ bags) pay that rate on every bag; smaller orders pay the regular price.
 - **Invoices:** every order has an **Invoice PDF** button (for you and the customer).
 - **Invoice texts (optional):** run `supabase-invoice-texts.sql`, deploy `supabase/functions/send-invoice-text`, and add your Twilio keys (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`) to the `app_secrets` table. Then enter the bookkeeper's cell in Setup. Marking an order **Completed** texts the customer and bookkeeper a link to the invoice; the **Text invoice** button resends it. Your Twilio number must be registered for business texting (A2P 10DLC).
 - **Setup page:** enter your wholesale prices (blank = "Call for price"), check the bale weights (3x4x8 is set to ~1,100 lb and 2-string to ~65 lb; change them to match your bales), and set your truck capacity (default 48,000 lb). If you sell 2-string bales by the bundle, rename the unit to "bundle" and set the weight per bundle.
