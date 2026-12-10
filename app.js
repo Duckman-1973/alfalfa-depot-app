@@ -88,6 +88,7 @@ function priceLabel(p) {
 }
 const role = () => S.profile?.role;
 const isAdmin = () => role() === 'admin';
+const hasTexts = () => 'bookkeeper_phone' in (S.settings || {});
 const fresh = tok => tok === S.tok;
 const errText = e => e?.message || e?.error_description || String(e);
 let toastTimer;
@@ -185,6 +186,8 @@ function renderTop() {
 function render() {
   S.tok++; main.onclick = main.oninput = main.onchange = main.onsubmit = null;
   if (notConfigured) return;
+  const invTok = new URLSearchParams(location.search).get('invoice');
+  if (invTok) { S.route = ''; renderTop(); return viewPublicInvoice(invTok); }
   if (S.recovery) { S.route = ''; renderTop(); return viewReset(); }
   if (!S.user) { S.route = ''; renderTop(); return viewAuth(); }
   if (!S.profile) {
@@ -383,7 +386,7 @@ function orderCard(o, admin) {
     <ul class="items">${(o.order_items || []).map(i => `<li><span>${qtyText(prod(i.product_id), i.qty)} — ${esc(pname(prod(i.product_id)))}</span><span>${i.line_total != null ? money(i.line_total) : i.unit_price == null ? '—' : money(i.qty * i.unit_price)}</span></li>`).join('')}</ul>
     ${o.notes ? `<div class="small"><b>Notes:</b> ${esc(o.notes)}</div>` : ''}
     <div class="head" style="margin:10px 0 0"><b>${money(o.total)}</b>
-      <div class="btns">${o.status !== 'cancelled' ? `<button type="button" class="light sm invoice">Invoice PDF</button>` : ''}${admin && !['completed', 'cancelled'].includes(o.status) ? `
+      <div class="btns">${o.status !== 'cancelled' ? `<button type="button" class="light sm invoice">Invoice PDF</button>` : ''}${admin && hasTexts() && o.status !== 'cancelled' ? `<button type="button" class="light sm textinv" title="${o.invoice_texted_at ? 'Last texted ' + esc(stamp(o.invoice_texted_at)) : 'Not texted yet'}">${o.invoice_texted_at ? 'Text again' : 'Text invoice'}</button>` : ''}${admin && !['completed', 'cancelled'].includes(o.status) ? `
         <select class="st" aria-label="Status">${['new', 'confirmed', 'ready', 'completed'].map(s => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${t('st_' + s)}</option>`).join('')}</select>
         <button type="button" class="sm setst">Update</button>` : ''}
       ${(admin && !['completed', 'cancelled'].includes(o.status)) || (!admin && o.status === 'new') ? `<button type="button" class="danger sm cancel">Cancel order</button>` : ''}</div></div>
@@ -393,6 +396,7 @@ function bindOrderActions(reload) {
   main.onclick = async e => {
     const card = e.target.closest('[data-oid]'); if (!card) return;
     const id = Number(card.dataset.oid);
+    if (e.target.classList.contains('textinv')) return busy(e.target, async () => { await textInvoice(id); reload(); });
     if (e.target.classList.contains('invoice')) return busy(e.target, async () => (await invoicePdf(S.orderMap[id])).save(`Invoice-${id}.pdf`));
     if (e.target.classList.contains('cancel')) {
       if (!confirm(`Cancel order #${id}? The products go back into stock.`)) return;
@@ -400,7 +404,11 @@ function bindOrderActions(reload) {
     }
     if (e.target.classList.contains('setst')) {
       const st = card.querySelector('.st').value;
-      await busy(e.target, async () => { await must(sb.rpc('set_order_status', { p_order: id, p_status: st })); toast(`Order #${id}: ${t('st_' + st)}`); reload(); });
+      await busy(e.target, async () => {
+        await must(sb.rpc('set_order_status', { p_order: id, p_status: st })); toast(`Order #${id}: ${t('st_' + st)}`);
+        if (st === 'completed' && hasTexts() && S.settings.text_invoices !== false) { try { await textInvoice(id); } catch (err) { toast(errText(err), true); } }
+        reload();
+      });
     }
   };
 }
@@ -429,7 +437,7 @@ async function invoicePdf(o) {
   y += 14; line(`Order placed: ${day(o.created_at)}`, R, { align: 'right' });
   y += 34; d.setFont('helvetica', 'bold'); line('Bill to', L); line('Order details', 330); d.setFont('helvetica', 'normal');
   const left = [c.business_name, c.contact_name, c.email, c.phone, o.fulfillment === 'delivery' ? o.delivery_address : c.address].filter(Boolean);
-  const right = [`Location: ${lname(o.location_id)}`, o.fulfillment === 'delivery' ? 'Delivery' : 'Pickup', o.need_by ? `Needed by: ${day(o.need_by)}` : '', `Status: ${t('st_' + o.status)}`].filter(Boolean);
+  const right = [`Location: ${o.location_name || lname(o.location_id)}`, o.fulfillment === 'delivery' ? 'Delivery' : 'Pickup', o.need_by ? `Needed by: ${day(o.need_by)}` : '', `Status: ${t('st_' + o.status)}`].filter(Boolean);
   const top = y + 15;
   left.forEach((v, i) => d.text(d.splitTextToSize(pdfText(v), 250)[0], L, top + i * 14));
   right.forEach((v, i) => d.text(pdfText(v), 330, top + i * 14));
@@ -453,6 +461,34 @@ async function invoicePdf(o) {
   if (o.notes) { y += 26; d.setFont('helvetica', 'bold'); line('Notes', L); d.setFont('helvetica', 'normal'); y += 14; d.text(d.splitTextToSize(pdfText(o.notes), R - L), L, y); }
   d.setFontSize(9); d.setTextColor(110); d.text('Thank you for your business.', L, 750);
   return d;
+}
+
+async function viewPublicInvoice(tok) {
+  main.innerHTML = `<p class="muted">${t('loading')}</p>`;
+  const { data, error } = await sb.rpc('get_invoice', { p_token: tok });
+  if (error || !data) { main.innerHTML = `<div class="card auth"><h2>Invoice not found</h2><p class="muted">This link may be mistyped, or the order was cancelled.</p></div>`; return; }
+  const o = { ...data.order, customer: data.customer, location_name: data.location, order_items: data.items };
+  if (data.company) S.settings.company_name = data.company;
+  main.innerHTML = `<div class="card" style="max-width:720px;margin:0 auto">
+    <div class="head"><h1 style="margin:0">Invoice #${o.id}</h1><button type="button" id="dlInv">Download PDF</button></div>
+    <p class="muted">${esc(data.company || '')} · ${esc(o.location_name)} · placed ${day(o.created_at)}</p>
+    <p><b>${esc(o.customer.business_name || o.customer.contact_name || '')}</b></p>
+    <ul class="items">${o.order_items.map(i => `<li><span>${qtyText(prod(i.product_id), i.qty)} — ${esc(prod(i.product_id)?.name || 'Product')}</span><span>${i.line_total != null ? money(i.line_total) : i.unit_price == null ? '—' : money(i.qty * i.unit_price)}</span></li>`).join('')}</ul>
+    <div class="head"><span>Total</span><span class="total">${money(o.total)}</span></div></div>`;
+  main.onclick = e => { if (e.target.id === 'dlInv') busy(e.target, async () => (await invoicePdf(o)).save(`Invoice-${o.id}.pdf`)); };
+}
+
+async function textInvoice(id) {
+  const { data, error } = await sb.functions.invoke('send-invoice-text', { body: { order_id: id, site_url: location.origin + location.pathname } });
+  if (error) {
+    let msg = errText(error);
+    try { const b = await error.context?.json?.(); if (b?.error) msg = b.error; } catch {}
+    throw new Error(`Invoice text not sent: ${msg}`);
+  }
+  const parts = [];
+  if (data.sent?.length) parts.push(`Invoice texted to ${data.sent.join(' and ')}`);
+  if (data.failed?.length) parts.push(`Not sent — ${data.failed.join('; ')}`);
+  toast(parts.join('. ') || 'Nothing sent', !data.sent?.length);
 }
 
 VIEWS.my = async () => {
@@ -772,6 +808,8 @@ VIEWS.setup = () => {
     <div><label for="s_name">Business name</label><input id="s_name" value="${esc(s.company_name)}"></div>
     <div><label for="s_cap">Truck capacity (lb)</label><input id="s_cap" type="number" min="1" value="${esc(s.truck_capacity_lbs)}"></div>
     <div><label style="display:flex;gap:8px;align-items:center"><input id="s_bo" type="checkbox" ${s.allow_backorders !== false ? 'checked' : ''}> Let customers order more than is in stock (backorders)</label></div></div>
+    ${hasTexts() ? `<div class="row" style="margin-top:12px"><div><label for="s_bk">Bookkeeper's cell phone (gets every invoice text)</label><input id="s_bk" type="tel" value="${esc(s.bookkeeper_phone)}" placeholder="210-555-1234"></div>
+      <div><label style="display:flex;gap:8px;align-items:center"><input id="s_ti" type="checkbox" ${s.text_invoices !== false ? 'checked' : ''}> Text the invoice to the customer and bookkeeper when an order is marked Completed</label></div></div>` : ''}
     <button type="submit" style="margin-top:12px">Save settings</button></form>
   <div class="card scroll"><h2>Products &amp; wholesale prices</h2><p class="muted small">Use ▲ ▼ to set the order customers see. Leave a price blank to show “Call for price”. Spanish names are what your partners see.${S.hasPallet ? ' Pallet price is what a full pallet costs; extra loose bags are charged at the regular price.' : ''}</p>
     <table class="stack"><thead><tr><th>Order</th><th>Section</th><th>Name</th><th>Spanish name</th><th>Unit / ES</th><th>lb per unit</th><th>Per pallet</th><th>Price</th>${S.hasPallet ? '<th>Pallet price</th>' : ''}<th>Active</th><th></th></tr></thead><tbody>
@@ -795,7 +833,7 @@ VIEWS.setup = () => {
   main.onsubmit = async e => {
     e.preventDefault();
     await busy(e.target.querySelector('button'), async () => {
-      await must(sb.from('settings').update({ company_name: f_('s_name').value.trim() || 'Alfalfa Wholesale', truck_capacity_lbs: Number(f_('s_cap').value) || 48000, allow_backorders: f_('s_bo').checked }).eq('id', 1));
+      await must(sb.from('settings').update({ company_name: f_('s_name').value.trim() || 'Alfalfa Wholesale', truck_capacity_lbs: Number(f_('s_cap').value) || 48000, allow_backorders: f_('s_bo').checked, ...(hasTexts() ? { bookkeeper_phone: f_('s_bk').value.trim(), text_invoices: f_('s_ti').checked } : {}) }).eq('id', 1));
       toast(t('saved')); await reload();
     });
   };
