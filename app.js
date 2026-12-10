@@ -373,6 +373,7 @@ VIEWS.order = async () => {
 
 // ---------------------------------------------------------------- order card (shared)
 function orderCard(o, admin) {
+  S.orderMap = S.orderMap || {}; S.orderMap[o.id] = o;
   const c = o.customer || {};
   return `<div class="card order s-${esc(o.status)}" data-oid="${o.id}">
     <div class="head" style="margin-bottom:6px"><h3 style="margin:0">#${o.id}${admin ? ` · ${esc(c.business_name || c.contact_name || c.email || 'Customer')}` : ''}</h3>${badge(o.status)}</div>
@@ -382,7 +383,7 @@ function orderCard(o, admin) {
     <ul class="items">${(o.order_items || []).map(i => `<li><span>${qtyText(prod(i.product_id), i.qty)} — ${esc(pname(prod(i.product_id)))}</span><span>${i.line_total != null ? money(i.line_total) : i.unit_price == null ? '—' : money(i.qty * i.unit_price)}</span></li>`).join('')}</ul>
     ${o.notes ? `<div class="small"><b>Notes:</b> ${esc(o.notes)}</div>` : ''}
     <div class="head" style="margin:10px 0 0"><b>${money(o.total)}</b>
-      <div class="btns">${admin && !['completed', 'cancelled'].includes(o.status) ? `
+      <div class="btns">${o.status !== 'cancelled' ? `<button type="button" class="light sm invoice">Invoice PDF</button>` : ''}${admin && !['completed', 'cancelled'].includes(o.status) ? `
         <select class="st" aria-label="Status">${['new', 'confirmed', 'ready', 'completed'].map(s => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${t('st_' + s)}</option>`).join('')}</select>
         <button type="button" class="sm setst">Update</button>` : ''}
       ${(admin && !['completed', 'cancelled'].includes(o.status)) || (!admin && o.status === 'new') ? `<button type="button" class="danger sm cancel">Cancel order</button>` : ''}</div></div>
@@ -392,6 +393,7 @@ function bindOrderActions(reload) {
   main.onclick = async e => {
     const card = e.target.closest('[data-oid]'); if (!card) return;
     const id = Number(card.dataset.oid);
+    if (e.target.classList.contains('invoice')) return busy(e.target, async () => (await invoicePdf(S.orderMap[id])).save(`Invoice-${id}.pdf`));
     if (e.target.classList.contains('cancel')) {
       if (!confirm(`Cancel order #${id}? The products go back into stock.`)) return;
       await busy(e.target, async () => { await must(sb.rpc('cancel_order', { p_order: id })); toast(`Order #${id} cancelled`); reload(); });
@@ -401,6 +403,56 @@ function bindOrderActions(reload) {
       await busy(e.target, async () => { await must(sb.rpc('set_order_status', { p_order: id, p_status: st })); toast(`Order #${id}: ${t('st_' + st)}`); reload(); });
     }
   };
+}
+
+// ---------------------------------------------------------------- invoice PDF (made in the browser)
+async function loadJsPDF() {
+  if (!window.jspdf) await new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+    sc.onload = res; sc.onerror = () => rej(new Error('Could not load the PDF maker — check your connection.'));
+    document.head.appendChild(sc);
+  });
+  return window.jspdf.jsPDF;
+}
+const pdfText = v => String(v ?? '').replace(/[–—]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/×/g, 'x');
+async function invoicePdf(o) {
+  const J = await loadJsPDF(), d = new J({ unit: 'pt', format: 'letter' });
+  const c = o.customer || (o.customer_id === S.user.id ? S.profile : {}) || {};
+  const L = 54, R = 558, money2 = n => (n == null ? '-' : money(n));
+  let y = 60;
+  const line = (txt, x, opts = {}) => d.text(pdfText(txt), x, y, opts);
+  d.setFont('helvetica', 'bold'); d.setFontSize(20); line(S.settings.company_name || 'Alfalfa Wholesale', L);
+  d.setFontSize(14); line(`INVOICE #${o.id}`, R, { align: 'right' });
+  d.setFont('helvetica', 'normal'); d.setFontSize(10);
+  y += 18; line(`Date: ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`, R, { align: 'right' });
+  y += 14; line(`Order placed: ${day(o.created_at)}`, R, { align: 'right' });
+  y += 34; d.setFont('helvetica', 'bold'); line('Bill to', L); line('Order details', 330); d.setFont('helvetica', 'normal');
+  const left = [c.business_name, c.contact_name, c.email, c.phone, o.fulfillment === 'delivery' ? o.delivery_address : c.address].filter(Boolean);
+  const right = [`Location: ${lname(o.location_id)}`, o.fulfillment === 'delivery' ? 'Delivery' : 'Pickup', o.need_by ? `Needed by: ${day(o.need_by)}` : '', `Status: ${t('st_' + o.status)}`].filter(Boolean);
+  const top = y + 15;
+  left.forEach((v, i) => d.text(d.splitTextToSize(pdfText(v), 250)[0], L, top + i * 14));
+  right.forEach((v, i) => d.text(pdfText(v), 330, top + i * 14));
+  y = top + Math.max(left.length, right.length) * 14 + 24;
+  const head = () => { d.setFillColor(230, 240, 227); d.rect(L, y - 12, R - L, 20, 'F'); d.setFont('helvetica', 'bold');
+    line('Product', L + 6); line('Qty', 360, { align: 'right' }); line('Unit price', 450, { align: 'right' }); line('Amount', R - 6, { align: 'right' });
+    d.setFont('helvetica', 'normal'); y += 24; };
+  head();
+  for (const i of o.order_items || []) {
+    const p = prod(i.product_id), amt = i.line_total != null ? i.line_total : i.unit_price == null ? null : i.qty * i.unit_price;
+    const name = d.splitTextToSize(pdfText(p ? p.name : 'Product'), 270);
+    if (y + name.length * 13 > 720) { d.addPage(); y = 60; head(); }
+    d.text(name, L + 6, y); line(`${num(i.qty)} ${pdfText(p?.unit || '')}`, 360, { align: 'right' });
+    line(money2(i.unit_price), 450, { align: 'right' }); line(money2(amt), R - 6, { align: 'right' });
+    y += name.length * 13 + 6; d.setDrawColor(223, 228, 218); d.line(L, y - 10, R, y - 10);
+  }
+  y += 10; d.setFont('helvetica', 'bold'); d.setFontSize(13);
+  line('Total', 450, { align: 'right' }); line(money(o.total), R - 6, { align: 'right' });
+  d.setFont('helvetica', 'normal'); d.setFontSize(10);
+  if ((o.order_items || []).some(i => i.unit_price == null && i.line_total == null)) { y += 16; line('Items marked "-" are priced separately.', L); }
+  if (o.notes) { y += 26; d.setFont('helvetica', 'bold'); line('Notes', L); d.setFont('helvetica', 'normal'); y += 14; d.text(d.splitTextToSize(pdfText(o.notes), R - L), L, y); }
+  d.setFontSize(9); d.setTextColor(110); d.text('Thank you for your business.', L, 750);
+  return d;
 }
 
 VIEWS.my = async () => {
@@ -417,7 +469,7 @@ VIEWS.my = async () => {
 VIEWS.orders = async () => {
   const tok = S.tok;
   main.innerHTML = `<p class="muted">${t('loading')}</p>`;
-  const rows = await must(sb.from('orders').select('*, customer:profiles(business_name,contact_name,phone,email), order_items(*)').order('created_at', { ascending: false }).limit(400));
+  const rows = await must(sb.from('orders').select('*, customer:profiles(business_name,contact_name,phone,email,address), order_items(*)').order('created_at', { ascending: false }).limit(400));
   if (!fresh(tok)) return;
   const open = rows.filter(o => ['new', 'confirmed', 'ready'].includes(o.status));
   const filters = { open: ['Open', o => ['new', 'confirmed', 'ready'].includes(o.status)], new: ['New', o => o.status === 'new'],
