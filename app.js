@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102227';
+import * as CFG from './config.js?v=202612102230';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -302,7 +302,7 @@ function storefront() {
     </section>
     <section id="request" class="card request">
       <h2>Order for pickup</h2>
-      <p class="muted">Use the − / + buttons on the products above, fill this in, and tap <b>Send order request</b>. We'll text you to confirm. You pay at pickup.</p>
+      <p class="muted">Use the − / + buttons on the products above, fill this in, and tap <b>Send order request</b>. We'll text you to confirm. You pay at pickup. Retail orders are under a pallet; for 40+ bags, become an Ambassador.</p>
       <div id="rq_summary"></div>
       <form id="rqForm">
         <div class="row"><div><label for="rq_name">Your name</label><input id="rq_name" required autocomplete="name" value="${esc(S.rinfo.name || '')}"></div>
@@ -371,14 +371,24 @@ function viewAuth() {
     main.querySelectorAll('.pitem').forEach(c => c.classList.toggle('picked', Number(c.querySelector('.rq')?.value) > 0));
   };
   const rSave = () => { S.rinfo = { name: f_('rq_name')?.value || '', phone: f_('rq_phone')?.value || '', email: f_('rq_email')?.value || '', when: f_('rq_when')?.value || '', notes: f_('rq_notes')?.value || '', loc: main.querySelector('input[name=rq_loc]:checked')?.value || '' }; };
+  // Retail is under a pallet: 40+ bags means Ambassador pricing, so cap at one less and point them to sign up.
+  const rSet = (inp, want) => {
+    const p = prod(inp.dataset.pid), n = Number(p?.units_per_pallet) || 0;
+    let v = Math.max(0, Math.floor(Number(want) || 0)), capped = false;
+    if (n && v >= n) { v = n - 1; capped = true; }
+    inp.value = v || ''; S.rcart[inp.dataset.pid] = v;
+    const card = inp.closest('.pitem'); card.querySelector('.pal-prompt')?.remove();
+    if (capped) card.querySelector('.pitem-body').insertAdjacentHTML('beforeend', `<div class="pal-prompt"><b>Buying a pallet or more?</b> ${num(n)}+ ${esc(unitsWord(p, 2))} get pallet pricing for Ambassadors.<a class="btn" href="#wholesale" data-mode="signup">Become an Ambassador</a></div>`);
+    rDraw();
+  };
   rDraw();
   main.oninput = e => {
-    if (e.target.classList.contains('rq')) { S.rcart[e.target.dataset.pid] = Math.max(0, Math.floor(Number(e.target.value) || 0)); rDraw(); }
+    if (e.target.classList.contains('rq')) rSet(e.target, e.target.value);
     if (e.target.closest('#rqForm')) rSave();
   };
   main.onclick = async e => {
     const st = e.target.closest('.pitem .step');
-    if (st) { const inp = st.parentElement.querySelector('.rq'); const v = Math.max(0, (Number(inp.value) || 0) + Number(st.dataset.d)); inp.value = v || ''; S.rcart[inp.dataset.pid] = v; rDraw(); return; }
+    if (st) { const inp = st.parentElement.querySelector('.rq'); rSet(inp, (Number(inp.value) || 0) + Number(st.dataset.d)); return; }
     const j = e.target.closest('[data-jump]');
     if (j) { e.preventDefault(); document.getElementById(j.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const m = e.target.closest('[data-mode]');

@@ -265,6 +265,9 @@ td.grp{background:#f4f6f1;color:var(--ink);font-weight:700;font-size:15px;paddin
 .pitem.picked{box-shadow:0 0 0 2px var(--green),var(--shadow)}
 .request{scroll-margin-top:80px}.request h2{font-family:var(--serif);font-size:clamp(24px,4vw,30px)}
 
+.pal-prompt{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--straw-l);font-size:14px;line-height:1.35}
+.pal-prompt .btn{display:flex;width:100%;margin-top:8px;min-height:42px;font-size:13.5px;padding:0 8px;white-space:nowrap}
+
 /* ---------- toast ---------- */
 #toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%) translateY(30px);opacity:0;background:var(--ink);color:#fff;padding:14px 20px;border-radius:16px;transition:.25s;max-width:min(92vw,520px);z-index:50;pointer-events:none;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #toast.show{opacity:1;transform:translateX(-50%)}
