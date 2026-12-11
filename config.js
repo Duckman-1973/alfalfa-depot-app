@@ -20,3 +20,9 @@ export const CONTACT = {
     { name: 'Stephenville, TX', address: '', hours: '' },
   ],
 };
+
+// Product photos, by product code (SKU). Products without a photo show a simple drawing.
+export const PRODUCT_PHOTOS = {
+  'PEL-58-BAG': 'assets/products/nugget-58-bag.jpg',
+  'PEL-14-BAG': 'assets/products/nugget-58-bag.jpg',
+};

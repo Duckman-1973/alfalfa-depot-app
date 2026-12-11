@@ -1,8 +1,10 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102145';
+import * as CFG from './config.js?v=202612102148';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
+const PHOTOS = CFG.PRODUCT_PHOTOS || {};
+const photoOf = p => { const u = PHOTOS[p?.sku]; return u && /^assets\/[\w\/.-]+$/.test(u) ? u : null; };
 
 const notConfigured = SUPABASE_URL.includes('YOUR-PROJECT');
 const sb = notConfigured ? null : createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -252,6 +254,7 @@ const HERO_ART = `<svg class="hero-art" viewBox="0 0 420 300" aria-hidden="true"
 
 // Product thumbnails: clean drawings picked by product type.
 function thumb(p) {
+  if (photoOf(p)) return `<img class="thumb photo" src="${photoOf(p)}" alt="${esc(pname(p))}" loading="lazy">`;
   const u = String(p.unit || '').toLowerCase(), lb = Number(p.lbs_per_unit) || 0, hay = (p.category || 'hay') === 'hay';
   const g = `<defs><linearGradient id="tg${p.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d77f"/><stop offset="1" stop-color="#d6ab45"/></linearGradient>
     <linearGradient id="tp${p.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1e6"/><stop offset="1" stop-color="#ddd6c0"/></linearGradient></defs>`;
@@ -411,7 +414,7 @@ function orderRows(p, stock) {
       <div class="pc-label"><b>${title}</b><span>${price}</span><span class="pn"></span></div>${stepper(cls, val, lab)}<div class="lt"></div></div>`;
   const rate = S.pallet[p.id] ?? S.prices[p.id];
   return `<article class="pcard">
-    <div class="pc-head">${catIcon(p.category || 'hay')}<div><h3>${esc(pname(p))}</h3><p class="${av ? 'muted' : 'warn-txt'}">${availTxt}</p></div></div>
+    <div class="pc-head">${photoOf(p) ? `<img class="pc-photo" src="${photoOf(p)}" alt="" loading="lazy">` : catIcon(p.category || 'hay')}<div><h3>${esc(pname(p))}</h3><p class="${av ? 'muted' : 'warn-txt'}">${availTxt}</p></div></div>
     ${n ? line('pal', `Pallet of ${num(n)}`, rate == null ? 'Call for price' : `${money(n * rate)} per pallet`, 'qp', Math.floor(c / n), `pallets of ${pname(p)}`)
           + line('bag', `Single ${esc(punit(p))}s`, unitPrice, 'ql', c % n, `single ${punit(p)}s of ${pname(p)}`)
         : line('one', `${esc(punit(p)).replace(/^./, m => m.toUpperCase())}s`, unitPrice, 'q', c, `${punit(p)}s of ${pname(p)}`)}
