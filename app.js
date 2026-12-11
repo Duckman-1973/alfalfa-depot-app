@@ -5,7 +5,13 @@ const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
 const PHOTOS = CFG.PRODUCT_PHOTOS || {};
 const RETAIL = CFG.RETAIL_PRICES || {};
-const retailOf = p => (p?.retail_price != null && p.retail_price !== '') ? Number(p.retail_price) : (RETAIL[p?.sku] != null ? Number(RETAIL[p.sku]) : null);
+const retailOf = p => {
+  if (p?.retail_price != null && p.retail_price !== '') return Number(p.retail_price);
+  if (RETAIL[p?.sku] != null) return Number(RETAIL[p.sku]);
+  const rate = Number(CFG.RETAIL_TOTE_PER_LB) || 0, lb = Number(p?.lbs_per_unit) || 0;
+  if (rate && lb && (p.category || '') === 'pellets' && /tote|super saco/i.test(`${p.unit} ${p.name}`)) return Math.round(rate * lb * 100) / 100;
+  return null;
+};
 // Photo by product code first; otherwise pick by name for pellets ("1/4" → pellet photo, "5/8"/"nugget" → nugget photos).
 const photoOf = p => {
   let u = PHOTOS[p?.sku];
