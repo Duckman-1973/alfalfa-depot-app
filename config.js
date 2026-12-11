@@ -44,3 +44,12 @@ export const RETAIL_TOTE_PER_LB = 0.31;
 export const RETAIL_BY_NAME = [
   { match: 'bundle', price: 325 },   // 2-string bundle of 21 bales (~$15.50 a bale)
 ];
+
+// Product details shown when someone taps a product picture on the public page, by product code (SKU).
+// Leave a field blank ('' or []) to hide it.
+//   about: short description · analysis: [['Crude protein (min)', '18.0%'], ...] from the bag tag
+//   guarantee: your product guarantee · feeding: feeding tips
+export const PRODUCT_INFO = {
+  'PEL-58-BAG': { about: '', analysis: [], guarantee: '', feeding: '' },
+  'PEL-14-BAG': { about: '', analysis: [], guarantee: '', feeding: '' },
+};

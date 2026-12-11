@@ -1,10 +1,11 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102230';
+import * as CFG from './config.js?v=202612102232';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
 const PHOTOS = CFG.PRODUCT_PHOTOS || {};
 const RETAIL = CFG.RETAIL_PRICES || {};
+const INFO = CFG.PRODUCT_INFO || {};
 const retailOf = p => {
   if (p?.retail_price != null && p.retail_price !== '') return Number(p.retail_price);
   if (RETAIL[p?.sku] != null) return Number(RETAIL[p.sku]);
@@ -287,6 +288,25 @@ function thumb(p) {
   else art = `<path d="M70 44h72l10 22v82a8 8 0 0 1-8 8H68a8 8 0 0 1-8-8V66z" fill="url(#tp${p.id})"/><path d="M60 66h92" stroke="#b8ae92" stroke-width="2"/><rect x="76" y="90" width="60" height="30" rx="6" fill="#1f6f3a"/><text x="106" y="110" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter,sans-serif">${num(lb || 50)} lb</text>`;
   return `<svg class="thumb" viewBox="0 0 212 170" aria-hidden="true">${g}<rect width="212" height="170" rx="16" fill="${hay ? '#eef4e6' : '#eaf2ec'}"/><ellipse cx="106" cy="152" rx="80" ry="7" fill="#1d3b24" opacity=".1"/>${art}</svg>`;
 }
+function productSheet(p) {
+  const info = INFO[p.sku] || {}, r = retailOf(p);
+  const pic = photoOf(p) ? `<img class="sheet-img" src="${photoOf(p)}" alt="${esc(pname(p))}">` : thumb(p);
+  const rows = (info.analysis || []).filter(x => x && x[0]);
+  return `<div class="sheet-back" data-close="1"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(pname(p))}">
+    <button type="button" class="sheet-x" data-close="1" aria-label="Close">×</button>
+    ${pic}
+    <div class="sheet-body">
+      <h2>${esc(pname(p))}</h2>
+      <p class="muted">${p.lbs_per_unit ? `About ${num(p.lbs_per_unit)} lb per ${esc(punit(p))}` : ''}${p.units_per_pallet ? ` · ${num(p.units_per_pallet)} per pallet` : ''}</p>
+      <p class="pitem-price">${r != null ? `<span class="price">${money(r)}</span><span class="muted"> per ${esc(punit(p))} retail</span>` : '<span class="muted">Call for retail pricing</span>'}</p>
+      ${info.about ? `<p>${esc(info.about)}</p>` : ''}
+      ${rows.length ? `<h3>Guaranteed analysis</h3><table class="analysis"><tbody>${rows.map(x => `<tr><td>${esc(x[0])}</td><td class="n">${esc(x[1] || '')}</td></tr>`).join('')}</tbody></table>` : `<p class="muted small">Call or text ${esc(CONTACT.phone || 'us')} for the full feed analysis.</p>`}
+      ${info.guarantee ? `<h3>Our guarantee</h3><p>${esc(info.guarantee)}</p>` : ''}
+      ${info.feeding ? `<h3>Feeding</h3><p>${esc(info.feeding)}</p>` : ''}
+      <button type="button" class="big wide" data-addone="${p.id}">Add to order</button>
+    </div></div></div>`;
+}
+
 function storefront() {
   const prods = ordered(S.products.filter(p => p.active));
   const telDigits = String(CONTACT.phone || '').replace(/[^\d+]/g, '');
@@ -295,7 +315,7 @@ function storefront() {
   return `<section id="products" class="store">
       <h2 class="store-title">Our products</h2>
       ${groupedProducts(prods).map(([key, label, list]) => `<h3 class="grp-title">${catIcon(key)}${esc(label)}</h3>
-        <div class="pgrid">${list.map(p => `<article class="pitem">${thumb(p)}<div class="pitem-body"><h3>${esc(pname(p))}</h3>
+        <div class="pgrid">${list.map(p => `<article class="pitem"><button type="button" class="pitem-open" data-info="${p.id}" aria-label="Details for ${esc(pname(p))}">${thumb(p)}<span class="pitem-more">Details</span></button><div class="pitem-body"><h3>${esc(pname(p))}</h3>
           <p class="muted small">${p.lbs_per_unit ? `About ${num(p.lbs_per_unit)} lb per ${esc(punit(p))}` : ''}${p.units_per_pallet ? ` · ${num(p.units_per_pallet)} per pallet` : ''}</p>
           <p class="pitem-price">${retail(p)}</p>
           <div class="pitem-qty">${stepper('rq', S.rcart[p.id] || '', `${punit(p)}s of ${pname(p)}`).replace('class="rq"', `class="rq" data-pid="${p.id}"`)}</div></div></article>`).join('')}</div>`).join('') || '<p class="muted">Products coming soon.</p>'}
@@ -382,11 +402,21 @@ function viewAuth() {
     rDraw();
   };
   rDraw();
+  // product details sheet (lives outside main): close, or add one to the order
+  document.onclick = ev => {
+    if (!document.querySelector('.sheet-back')) return;
+    const add = ev.target.closest('[data-addone]');
+    if (add) { const inp = main.querySelector(`.rq[data-pid="${add.dataset.addone}"]`); if (inp) rSet(inp, (Number(inp.value) || 0) + 1); }
+    if (add || ev.target.closest('[data-close]') === ev.target || ev.target.matches('.sheet-x')) { document.querySelector('.sheet-back')?.remove(); document.body.classList.remove('sheet-open'); if (add) { toast('Added to your order'); } }
+  };
+  document.onkeydown = ev => { if (ev.key === 'Escape' && document.querySelector('.sheet-back')) { document.querySelector('.sheet-back').remove(); document.body.classList.remove('sheet-open'); } };
   main.oninput = e => {
     if (e.target.classList.contains('rq')) rSet(e.target, e.target.value);
     if (e.target.closest('#rqForm')) rSave();
   };
   main.onclick = async e => {
+    const op = e.target.closest('[data-info]');
+    if (op) { const p = prod(op.dataset.info); if (p) { document.body.insertAdjacentHTML('beforeend', productSheet(p)); document.body.classList.add('sheet-open'); } return; }
     const st = e.target.closest('.pitem .step');
     if (st) { const inp = st.parentElement.querySelector('.rq'); rSet(inp, (Number(inp.value) || 0) + Number(st.dataset.d)); return; }
     const j = e.target.closest('[data-jump]');

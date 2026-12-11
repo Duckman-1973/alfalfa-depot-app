@@ -268,6 +268,25 @@ td.grp{background:#f4f6f1;color:var(--ink);font-weight:700;font-size:15px;paddin
 .pal-prompt{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--straw-l);font-size:14px;line-height:1.35}
 .pal-prompt .btn{display:flex;width:100%;margin-top:8px;min-height:42px;font-size:13.5px;padding:0 8px;white-space:nowrap}
 
+.pitem-open{display:block;position:relative;width:100%;padding:0;border:0;border-radius:0;background:none;min-height:0;cursor:pointer}
+.pitem-open:hover{background:none}.pitem-open .thumb{transition:transform .3s}.pitem-open:hover .thumb{transform:scale(1.03)}
+.pitem-more{position:absolute;right:10px;bottom:10px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.92);color:var(--ink);font-size:13px;font-weight:600}
+.pitem{overflow:hidden}
+body.sheet-open{overflow:hidden}
+.sheet-back{position:fixed;inset:0;z-index:60;background:rgba(10,14,10,.5);display:flex;align-items:flex-end;justify-content:center;animation:fadeIn .2s}
+.sheet{position:relative;background:#fff;width:min(560px,100%);max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.3);animation:up .25s ease-out}
+@media(min-width:761px){.sheet-back{align-items:center}.sheet{border-radius:22px}}
+.sheet-img{width:100%;max-height:46vh;object-fit:cover;display:block;background:#111}
+.sheet .thumb{border-radius:0}
+.sheet-body{padding:18px 20px calc(22px + var(--safe-b))}
+.sheet-body h2{font-family:var(--serif);font-size:26px;margin-bottom:4px}.sheet-body h3{margin:18px 0 6px;font-size:17px}
+.sheet-x{position:absolute;top:10px;right:10px;width:40px;min-height:40px;padding:0;border-radius:50%;background:rgba(255,255,255,.92);color:var(--ink);border:0;font-size:26px;line-height:1;z-index:2}
+.sheet-x:hover{background:#fff}
+.analysis td{padding:8px 4px}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.sheet,.sheet-back{animation:none}.pitem-open .thumb{transition:none}}
+
 /* ---------- toast ---------- */
 #toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%) translateY(30px);opacity:0;background:var(--ink);color:#fff;padding:14px 20px;border-radius:16px;transition:.25s;max-width:min(92vw,520px);z-index:50;pointer-events:none;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #toast.show{opacity:1;transform:translateX(-50%)}
