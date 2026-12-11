@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612111609';
+import * as CFG from './config.js?v=202612111611';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -43,7 +43,7 @@ const T = {
     signin: 'Sign in', signup: 'Create account', become_amb: 'Become an Ambassador', email: 'Email', password: 'Password', business: 'Business name',
     contact: 'Contact name', phone: 'Phone', address: 'Delivery address', forgot: 'Forgot password?', signout: 'Sign out',
     nav_order: 'Place order', nav_my: 'My orders', nav_account: 'Account', nav_welcome: 'Welcome', nav_count: 'Count',
-    nav_loads: 'Trucks', nav_orders: 'Orders', nav_inventory: 'Inventory', nav_trucks: 'Trucks', nav_customers: 'Customers', nav_followups: 'Follow-ups', nav_setup: 'Setup',
+    nav_loads: 'Trucks', nav_orders: 'Orders', nav_inventory: 'Inventory', nav_trucks: 'Trucks', nav_customers: 'Customers', nav_followups: 'Check-ins', nav_setup: 'Setup',
     count_title: 'Inventory count', count_help: 'Type what you have on hand right now. Leave a row blank if it didn’t change — only rows you fill in are saved.',
     location: 'Location', product: 'Product', current: 'In stock now', newcount: 'New count', pallets: 'pallets', loose: 'loose',
     save_counts: 'Save counts', saved: 'Saved', nochange: 'Nothing to save — fill in at least one new count.', updated: 'updated',
@@ -1049,9 +1049,13 @@ function truckFormHtml(f, prods, cap) {
 // ---------------------------------------------------------------- admin: customers & users
 // ---------------------------------------------------------------- admin: follow-ups (reorder rhythm)
 // Each customer's usual gap = median days between their orders. Due = last order + usual gap.
-// Overdue = more than GRACE days past due. One-order customers are listed separately until a pattern exists.
+// Regulars = 3+ orders and a usual gap of 45 days or less; only they go on the call list.
+// Wiggle room scales with the rhythm: about 1/6 of their gap, at least 2 days and at most 7
+// (weekly buyer → 2 days late, monthly → 5, every 45 days → 7).
+const REG_MIN_ORDERS = 3, REG_MAX_GAP = 45;
+const graceFor = usual => Math.min(7, Math.max(2, Math.round(usual / 6)));
 VIEWS.followups = async () => {
-  const tok = S.tok, GRACE = Number(ls.get('fuGrace')) || 5, DAY = 864e5;
+  const tok = S.tok, DAY = 864e5;
   main.innerHTML = `<p class="muted">${t('loading')}</p>`;
   const rows = await must(sb.from('orders').select('id,customer_id,created_at,status,total,location_id,customer:profiles(business_name,contact_name,phone,email), order_items(product_id,qty)')
     .neq('status', 'cancelled').order('created_at', { ascending: true }).limit(3000));
@@ -1065,33 +1069,33 @@ VIEWS.followups = async () => {
     const usual = gaps.length ? gaps[Math.floor((gaps.length - 1) / 2)] : null;
     const last = x.orders[x.orders.length - 1], lastDay = days[days.length - 1];
     const since = Math.floor(now / DAY) - lastDay, late = usual != null ? since - usual : null;
-    return { ...x, usual, last, since, late, count: x.orders.length, spent: x.orders.reduce((s, o) => s + Number(o.total || 0), 0) };
+    const regular = days.length >= REG_MIN_ORDERS && usual != null && usual <= REG_MAX_GAP;
+    return { ...x, usual, last, since, late, regular, grace: usual != null ? graceFor(usual) : null, count: x.orders.length, spent: x.orders.reduce((s, o) => s + Number(o.total || 0), 0) };
   });
-  const overdue = list.filter(x => x.usual != null && x.late >= GRACE).sort((p, q) => q.late - p.late);
-  const soon = list.filter(x => x.usual != null && x.late > -5 && x.late < GRACE).sort((p, q) => q.late - p.late);
-  const steady = list.filter(x => x.usual != null && x.late <= -5).sort((p, q) => q.late - p.late);
-  const single = list.filter(x => x.usual == null).sort((p, q) => q.since - p.since);
+  const regs = list.filter(x => x.regular);
+  const overdue = regs.filter(x => x.late >= x.grace).sort((p, q) => (q.late / q.usual) - (p.late / p.usual));
+  const soon = regs.filter(x => x.late >= -3 && x.late < x.grace).sort((p, q) => q.late - p.late);
+  const steady = regs.filter(x => x.late < -3).sort((p, q) => q.late - p.late);
+  const others = list.filter(x => !x.regular).sort((p, q) => q.count - p.count || p.since - q.since);
   const lastItems = o => (o.order_items || []).map(i => qtyText(prod(i.product_id), i.qty) + ' ' + esc(prod(i.product_id)?.name || '')).join(', ');
   const tel = v => String(v || '').replace(/[^\d+]/g, '');
   const card = (x, kind) => {
     const c = x.c, ph = tel(c.phone);
     const status = kind === 'over' ? `<span class="badge b-new">${x.late} day${x.late === 1 ? '' : 's'} past due</span>`
       : kind === 'soon' ? `<span class="badge b-confirmed">${x.late >= 0 ? (x.late === 0 ? 'due today' : `${x.late} day${x.late === 1 ? '' : 's'} past due`) : `due in ${-x.late} day${x.late === -1 ? '' : 's'}`}</span>`
-      : kind === 'single' ? `<span class="badge">1 order</span>` : `<span class="badge b-completed">on track</span>`;
+      : kind === 'other' ? `<span class="badge">${x.count} order${x.count === 1 ? '' : 's'}</span>` : `<span class="badge b-completed">on track</span>`;
     return `<div class="card fu"><div class="head" style="margin-bottom:6px"><h3 style="margin:0">${esc(c.business_name || c.contact_name || c.email || 'Customer')}</h3>${status}</div>
-      <p class="muted small" style="margin:0 0 6px">${x.usual != null ? `Usually every <b>${x.usual}</b> day${x.usual === 1 ? '' : 's'} · ` : ''}last order ${x.since === 0 ? 'today' : `${x.since} day${x.since === 1 ? '' : 's'} ago`} (${day(x.last.created_at)}) · ${x.count} order${x.count === 1 ? '' : 's'} · ${money(x.spent)} total</p>
+      <p class="muted small" style="margin:0 0 6px">${x.usual != null ? `Usually every <b>${x.usual}</b> day${x.usual === 1 ? '' : 's'}${x.regular ? ` (flagged at ${x.grace} days late)` : ''} · ` : ''}last order ${x.since === 0 ? 'today' : `${x.since} day${x.since === 1 ? '' : 's'} ago`} (${day(x.last.created_at)}) · ${x.count} order${x.count === 1 ? '' : 's'} · ${money(x.spent)} total</p>
       <p class="small" style="margin:0 0 10px">Last time: ${lastItems(x.last) || '—'}</p>
       <div class="btns">${ph ? `<a class="btn sm" href="tel:${esc(ph)}">Call ${esc(c.phone)}</a><a class="btn sm light-btn" href="sms:${esc(ph)}">Text</a>` : ''}${c.email ? `<a class="btn sm light-btn" href="mailto:${esc(c.email)}">Email</a>` : ''}</div></div>`;
   };
   const section = (title, arr, kind, empty) => `<h2 class="sec" style="margin-top:22px">${title} <span class="badge">${arr.length}</span></h2>${arr.length ? arr.map(x => card(x, kind)).join('') : `<p class="muted">${empty}</p>`}`;
-  main.innerHTML = `<div class="page-head"><h1>Follow-ups</h1><p class="muted">Learns how often each Ambassador usually orders and flags anyone running late, so you can check in.</p></div>
-    <div class="row" style="margin-bottom:6px"><div style="max-width:260px"><label for="fu_g">Flag as overdue after</label><select id="fu_g">${[3, 5, 7, 10, 14].map(g => `<option value="${g}" ${g === GRACE ? 'selected' : ''}>${g} days past their usual date</option>`).join('')}</select></div></div>
-    ${section('Overdue — give them a call', overdue, 'over', 'Nobody is overdue right now.')}
-    ${section('Due soon', soon, 'soon', 'Nobody is due in the next few days.')}
-    ${section('One order so far', single, 'single', 'No first-time customers yet.')}
-    ${steady.length ? `<details class="card" style="margin-top:22px"><summary><b>On track (${steady.length})</b></summary>${steady.map(x => card(x, 'steady')).join('')}</details>` : ''}
+  main.innerHTML = `<div class="page-head"><h1>Check-ins</h1><p class="muted">Your regulars (${REG_MIN_ORDERS}+ orders, coming back within ${REG_MAX_GAP} days) who are late for their usual reorder. Weekly buyers are flagged after 2 days, monthly buyers after about 5.</p></div>
+    ${section('Overdue — give them a call', overdue, 'over', 'None of your regulars are overdue right now.')}
+    ${section('Due soon', soon, 'soon', 'No regulars due in the next few days.')}
+    ${steady.length ? `<details class="card" style="margin-top:22px"><summary><b>Regulars on track (${steady.length})</b></summary>${steady.map(x => card(x, 'steady')).join('')}</details>` : ''}
+    ${others.length ? `<details class="card" style="margin-top:12px"><summary><b>Not regulars yet (${others.length})</b> <span class="muted small">— fewer than ${REG_MIN_ORDERS} orders or longer gaps</span></summary>${others.map(x => card(x, 'other')).join('')}</details>` : ''}
     <p class="muted small" style="margin-top:18px">Based on Ambassador orders placed in the app (cancelled orders don't count). Retail text orders aren't included.</p>`;
-  main.onchange = e => { if (e.target.id === 'fu_g') { ls.set('fuGrace', e.target.value); VIEWS.followups(); } };
 };
 
 VIEWS.customers = async () => {
