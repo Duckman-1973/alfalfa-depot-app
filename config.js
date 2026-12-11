@@ -25,6 +25,6 @@ export const CONTACT = {
 export const PRODUCT_PHOTOS = {
   'PEL-58-BAG': 'assets/products/nugget-58-bag.jpg',
   'PEL-58-TOTE': 'assets/products/nuggets-58-hand.jpg',
-  'PEL-14-BAG': 'assets/products/pellets-14-hand.jpg',
+  'PEL-14-BAG': 'assets/products/pellets-14-bag.jpg',
   'PEL-14-TOTE': 'assets/products/pellets-14-hand.jpg',
 };
