@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102148';
+import * as CFG from './config.js?v=202612102154';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};

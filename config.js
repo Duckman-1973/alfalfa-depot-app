@@ -13,7 +13,7 @@ export const PAYMENTS = {
 
 // Shown on the public front page. Leave blank ('') to hide a line.
 export const CONTACT = {
-  phone: '',   // e.g. '(210) 555-1234' — becomes Call and Text buttons
+  phone: '(210) 889-4809',   // becomes Call and Text buttons
   email: '',   // e.g. 'sales@alfalfadepot.com'
   locations: [
     { name: 'St. Hedwig, TX', address: '', hours: '' },
