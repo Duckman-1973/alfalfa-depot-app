@@ -1,9 +1,11 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102200';
+import * as CFG from './config.js?v=202612102201';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
 const PHOTOS = CFG.PRODUCT_PHOTOS || {};
+const RETAIL = CFG.RETAIL_PRICES || {};
+const retailOf = p => (p?.retail_price != null && p.retail_price !== '') ? Number(p.retail_price) : (RETAIL[p?.sku] != null ? Number(RETAIL[p.sku]) : null);
 // Photo by product code first; otherwise pick by name for pellets ("1/4" → pellet photo, "5/8"/"nugget" → nugget photos).
 const photoOf = p => {
   let u = PHOTOS[p?.sku];
@@ -280,7 +282,7 @@ function storefront() {
   const prods = ordered(S.products.filter(p => p.active));
   const telDigits = String(CONTACT.phone || '').replace(/[^\d+]/g, '');
   const locs = (CONTACT.locations || []).filter(l => l.name);
-  const retail = p => p.retail_price != null && p.retail_price !== '' ? `<span class="price">${money(p.retail_price)}</span><span class="muted"> per ${esc(punit(p))}</span>` : '<span class="muted">Call for retail pricing</span>';
+  const retail = p => retailOf(p) != null ? `<span class="price">${money(retailOf(p))}</span><span class="muted"> per ${esc(punit(p))}</span>` : '<span class="muted">Call for retail pricing</span>';
   return `<section id="products" class="store">
       <h2 class="store-title">Our products</h2>
       ${groupedProducts(prods).map(([key, label, list]) => `<h3 class="grp-title">${catIcon(key)}${esc(label)}</h3>
@@ -291,7 +293,7 @@ function storefront() {
     <section id="contact" class="card contact">
       <h2>Ready to order? Contact us</h2>
       <p class="muted">Call or text and we'll get your order loaded. Phone and text orders are at retail prices.</p>
-      <p class="small"><a href="#wholesale" data-mode="signup" class="amb-link" style="font-size:16px">Become an Ambassador</a> to order in the app at Ambassador pricing.</p>
+      <p class="small"><a href="#wholesale" data-mode="signup" class="amb-link serif-link">Become an Ambassador</a> to order in the app at Ambassador pricing.</p>
       <div class="contact-btns">
         ${telDigits ? `<a class="btn big" href="tel:${esc(telDigits)}">Call ${esc(CONTACT.phone)}</a><a class="btn big light-btn" href="sms:${esc(telDigits)}">Send a text</a>` : ''}
         ${CONTACT.email ? `<a class="btn big light-btn" href="mailto:${esc(CONTACT.email)}">Email ${esc(CONTACT.email)}</a>` : ''}
@@ -306,7 +308,7 @@ function viewAuth() {
       <div class="landing-text"><h1 class="logo-h1"><img src="assets/logo.png" alt="Alfalfa Depot — Performance Forage" width="1100" height="412"></h1>
         <p class="tagline">Premium alfalfa hay &amp; pellets for ranchers, trainers and feed stores, stocked in St. Hedwig and Stephenville, Texas.</p>
         <div class="btns" style="margin-top:18px"><a class="btn big" href="#contact" data-jump="contact">Contact us</a><a class="btn big light-btn" href="#products" data-jump="products">See products</a></div>
-        <p style="margin-top:14px"><a href="#wholesale" data-mode="signup" class="amb-link">Become an Ambassador →</a> <span class="muted small">for wholesale pricing</span></p></div>
+        <a href="#wholesale" data-mode="signup" class="amb-cta"><svg class="sprig" viewBox="0 0 40 48" aria-hidden="true"><path d="M20 46C19 34 21 22 27 10" stroke="#9ccf86" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M21 33c-6-1-10-5-11-10 6 0 10 4 11 10zM23 24c5-2 9-6 9-11-5 1-9 5-9 11z" fill="#7fc06a"/><g fill="#b392ee"><ellipse cx="27" cy="7" rx="3" ry="5" transform="rotate(20 27 7)"/><ellipse cx="32" cy="11" rx="2.6" ry="4.4" transform="rotate(50 32 11)"/><ellipse cx="22.5" cy="9" rx="2.6" ry="4.4" transform="rotate(-15 22.5 9)"/></g></svg><span class="amb-cta-text"><span class="amb-cta-title">Become an Ambassador</span><span class="amb-cta-sub">Unlock Ambassador pricing &amp; order from your phone</span></span><span class="amb-cta-arrow" aria-hidden="true">→</span></a></div>
     </section>
     ${storefront()}
     <div id="wholesale" class="hero wholesale">
