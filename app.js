@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102223';
+import * as CFG from './config.js?v=202612102227';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -32,7 +32,7 @@ const main = document.getElementById('main');
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
              set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
-const S = { user: null, profile: null, settings: {}, products: [], prices: {}, locations: [],
+const S = { rcart: {}, rinfo: {}, user: null, profile: null, settings: {}, products: [], prices: {}, locations: [],
   lang: ls.get('lang') || 'en', tok: 0, authMode: 'signin', recovery: false, cart: {}, newOrders: 0,
   orderLoc: null, countLoc: null, invLoc: null, ordFilter: 'open', ordLoc: '', truckForm: null, channel: null };
 
@@ -297,7 +297,24 @@ function storefront() {
       ${groupedProducts(prods).map(([key, label, list]) => `<h3 class="grp-title">${catIcon(key)}${esc(label)}</h3>
         <div class="pgrid">${list.map(p => `<article class="pitem">${thumb(p)}<div class="pitem-body"><h3>${esc(pname(p))}</h3>
           <p class="muted small">${p.lbs_per_unit ? `About ${num(p.lbs_per_unit)} lb per ${esc(punit(p))}` : ''}${p.units_per_pallet ? ` · ${num(p.units_per_pallet)} per pallet` : ''}</p>
-          <p class="pitem-price">${retail(p)}</p></div></article>`).join('')}</div>`).join('') || '<p class="muted">Products coming soon.</p>'}
+          <p class="pitem-price">${retail(p)}</p>
+          <div class="pitem-qty">${stepper('rq', S.rcart[p.id] || '', `${punit(p)}s of ${pname(p)}`).replace('class="rq"', `class="rq" data-pid="${p.id}"`)}</div></div></article>`).join('')}</div>`).join('') || '<p class="muted">Products coming soon.</p>'}
+    </section>
+    <section id="request" class="card request">
+      <h2>Order for pickup</h2>
+      <p class="muted">Use the − / + buttons on the products above, fill this in, and tap <b>Send order request</b>. We'll text you to confirm. You pay at pickup.</p>
+      <div id="rq_summary"></div>
+      <form id="rqForm">
+        <div class="row"><div><label for="rq_name">Your name</label><input id="rq_name" required autocomplete="name" value="${esc(S.rinfo.name || '')}"></div>
+          <div><label for="rq_phone">Phone number</label><input id="rq_phone" type="tel" required autocomplete="tel" value="${esc(S.rinfo.phone || '')}"></div>
+          <div><label for="rq_email">Email</label><input id="rq_email" type="email" required autocomplete="email" value="${esc(S.rinfo.email || '')}"></div></div>
+        <label style="margin-top:12px">Pick up at</label>
+        <div class="seg" role="radiogroup">${locs.map((l, i) => `<label class="seg-opt"><input type="radio" name="rq_loc" value="${esc(l.name)}" ${(S.rinfo.loc ? S.rinfo.loc === l.name : i === 0) ? 'checked' : ''}><span>${esc(l.name)}</span></label>`).join('')}</div>
+        <p><label for="rq_when">When do you want to pick up?</label><input id="rq_when" placeholder="e.g. Saturday morning" value="${esc(S.rinfo.when || '')}"></p>
+        <p><label for="rq_notes">Notes (optional)</label><input id="rq_notes" placeholder="Trailer, questions, anything else" value="${esc(S.rinfo.notes || '')}"></p>
+        <button type="submit" class="big wide">Send order request</button>
+        <p class="muted small" style="text-align:center;margin-top:10px">Opens your text messages with the order filled in, addressed to ${esc(CONTACT.phone || 'us')}. Just hit send.</p>
+      </form>
     </section>
     <section id="contact" class="card contact">
       <h2>Ready to order? Contact us</h2>
@@ -340,7 +357,28 @@ function viewAuth() {
       ${up ? '' : `<p class="small"><a href="#" id="forgot">${t('forgot')}</a></p>`}
     </div></div>`;
   const msg = (h, bad) => (document.getElementById('authMsg').innerHTML = `<div class="${bad ? 'err' : 'note'}">${esc(h)}</div>`);
+  // ----- retail order request (no login): builds a text message to the business
+  const rprods = ordered(S.products.filter(p => p.active));
+  const rTotal = () => {
+    const lines = rprods.filter(p => S.rcart[p.id] > 0).map(p => ({ p, q: S.rcart[p.id], price: retailOf(p) }));
+    const priced = lines.filter(l => l.price != null), total = priced.reduce((s, l) => s + l.q * l.price, 0);
+    return { lines, total, allPriced: priced.length === lines.length };
+  };
+  const rDraw = () => {
+    const { lines, total, allPriced } = rTotal(), box = f_('rq_summary'); if (!box) return;
+    box.innerHTML = lines.length ? `<ul class="items">${lines.map(l => `<li><span>${qtyText(l.p, l.q)} — ${esc(pname(l.p))}</span><span>${l.price != null ? money(l.q * l.price) : 'price by text'}</span></li>`).join('')}</ul>
+      <div class="total-row"><span>Retail total${allPriced ? '' : ' (so far)'}</span><span class="total">${money(total)}</span></div>` : '<p class="note">Nothing added yet — tap + on the products above.</p>';
+    main.querySelectorAll('.pitem').forEach(c => c.classList.toggle('picked', Number(c.querySelector('.rq')?.value) > 0));
+  };
+  const rSave = () => { S.rinfo = { name: f_('rq_name')?.value || '', phone: f_('rq_phone')?.value || '', email: f_('rq_email')?.value || '', when: f_('rq_when')?.value || '', notes: f_('rq_notes')?.value || '', loc: main.querySelector('input[name=rq_loc]:checked')?.value || '' }; };
+  rDraw();
+  main.oninput = e => {
+    if (e.target.classList.contains('rq')) { S.rcart[e.target.dataset.pid] = Math.max(0, Math.floor(Number(e.target.value) || 0)); rDraw(); }
+    if (e.target.closest('#rqForm')) rSave();
+  };
   main.onclick = async e => {
+    const st = e.target.closest('.pitem .step');
+    if (st) { const inp = st.parentElement.querySelector('.rq'); const v = Math.max(0, (Number(inp.value) || 0) + Number(st.dataset.d)); inp.value = v || ''; S.rcart[inp.dataset.pid] = v; rDraw(); return; }
     const j = e.target.closest('[data-jump]');
     if (j) { e.preventDefault(); document.getElementById(j.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const m = e.target.closest('[data-mode]');
@@ -355,6 +393,19 @@ function viewAuth() {
   };
   main.onsubmit = async e => {
     e.preventDefault();
+    if (e.target.id === 'rqForm') {
+      rSave();
+      const { lines, total, allPriced } = rTotal(), info = S.rinfo;
+      if (!lines.length) { toast('Add at least one product with the + buttons.', true); f_('products')?.scrollIntoView({ behavior: 'smooth' }); return; }
+      const body = [`Order request — ${S.settings.company_name || 'Alfalfa Depot'}`,
+        ...lines.map(l => `• ${l.q} ${unitsWord(l.p, l.q)} — ${l.p.name}${l.price != null ? ` (${money(l.q * l.price)})` : ''}`),
+        `Retail total: ${money(total)}${allPriced ? '' : ' + items priced by text'}`,
+        `Pick up at: ${info.loc}`, info.when ? `When: ${info.when}` : '', `Name: ${info.name}`, `Phone: ${info.phone}`, `Email: ${info.email}`, info.notes ? `Notes: ${info.notes}` : ''].filter(Boolean).join('\n');
+      const to = String(CONTACT.phone || '').replace(/[^\d+]/g, '');
+      if (!to) return toast('Text ordering is not set up yet — please call us.', true);
+      location.href = `sms:${to.length === 10 ? '+1' + to : to}?&body=${encodeURIComponent(body)}`;
+      return;
+    }
     const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
     const email = document.getElementById('a_em').value.trim(), password = document.getElementById('a_pw').value;
     try {

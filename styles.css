@@ -260,6 +260,11 @@ td.grp{background:#f4f6f1;color:var(--ink);font-weight:700;font-size:15px;paddin
 .seo-static{max-width:760px;margin:0 auto;padding:8px 0}
 .seo-static h1{font-size:28px}.seo-static h2{font-size:19px;margin-top:20px}
 
+.pitem-qty{margin-top:10px}.pitem-qty .stepper{width:100%;justify-content:space-between}
+.pitem-qty .stepper .step{width:46px;min-height:46px}.pitem-qty .stepper input{min-height:46px;width:56px;font-size:18px}
+.pitem.picked{box-shadow:0 0 0 2px var(--green),var(--shadow)}
+.request{scroll-margin-top:80px}.request h2{font-family:var(--serif);font-size:clamp(24px,4vw,30px)}
+
 /* ---------- toast ---------- */
 #toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%) translateY(30px);opacity:0;background:var(--ink);color:#fff;padding:14px 20px;border-radius:16px;transition:.25s;max-width:min(92vw,520px);z-index:50;pointer-events:none;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #toast.show{opacity:1;transform:translateX(-50%)}
