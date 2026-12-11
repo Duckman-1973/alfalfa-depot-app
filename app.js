@@ -1,5 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import * as CFG from './config.js';
+const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
+const PAY = CFG.PAYMENTS || {};
 
 const notConfigured = SUPABASE_URL.includes('YOUR-PROJECT');
 const sb = notConfigured ? null : createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -16,7 +18,7 @@ const T = {
   en: {
     signin: 'Sign in', signup: 'Create account', email: 'Email', password: 'Password', business: 'Business name',
     contact: 'Contact name', phone: 'Phone', address: 'Delivery address', forgot: 'Forgot password?', signout: 'Sign out',
-    nav_order: 'Place order', nav_my: 'My orders', nav_account: 'Account', nav_welcome: 'Welcome', nav_count: 'Inventory count',
+    nav_order: 'Place order', nav_my: 'My orders', nav_account: 'Account', nav_welcome: 'Welcome', nav_count: 'Count',
     nav_loads: 'Trucks', nav_orders: 'Orders', nav_inventory: 'Inventory', nav_trucks: 'Trucks', nav_customers: 'Customers', nav_setup: 'Setup',
     count_title: 'Inventory count', count_help: 'Type what you have on hand right now. Leave a row blank if it didn’t change — only rows you fill in are saved.',
     location: 'Location', product: 'Product', current: 'In stock now', newcount: 'New count', pallets: 'pallets', loose: 'loose',
@@ -35,7 +37,7 @@ const T = {
   es: {
     signin: 'Iniciar sesión', signup: 'Crear cuenta', email: 'Correo', password: 'Contraseña', business: 'Nombre del negocio',
     contact: 'Nombre de contacto', phone: 'Teléfono', address: 'Dirección de entrega', forgot: '¿Olvidaste tu contraseña?', signout: 'Salir',
-    nav_order: 'Hacer pedido', nav_my: 'Mis pedidos', nav_account: 'Cuenta', nav_welcome: 'Bienvenido', nav_count: 'Conteo de inventario',
+    nav_order: 'Hacer pedido', nav_my: 'Mis pedidos', nav_account: 'Cuenta', nav_welcome: 'Bienvenido', nav_count: 'Conteo',
     nav_loads: 'Camiones', nav_orders: 'Pedidos', nav_inventory: 'Inventario', nav_trucks: 'Camiones', nav_customers: 'Clientes', nav_setup: 'Configuración',
     count_title: 'Conteo de inventario', count_help: 'Escribe lo que tienes ahora mismo. Deja en blanco lo que no cambió — solo se guardan las filas que llenes.',
     location: 'Ubicación', product: 'Producto', current: 'En existencia', newcount: 'Nuevo conteo', pallets: 'tarimas', loose: 'sueltos',
@@ -68,7 +70,8 @@ const punit = p => (p ? (S.lang === 'es' && p.unit_es ? p.unit_es : p.unit) : ''
 const lname = id => S.locations.find(l => l.id === Number(id))?.name || '—';
 const badge = s => `<span class="badge b-${esc(s)}">${esc(t('st_' + s))}</span>`;
 const weightOf = items => Object.entries(items).reduce((a, [pid, q]) => a + (Number(q) || 0) * Number(prod(pid)?.lbs_per_unit || 0), 0);
-const qtyText = (p, q) => `${num(q)} ${esc(punit(p))}${p?.units_per_pallet && q >= p.units_per_pallet ? ` <span class="muted small">(${num(q / p.units_per_pallet)} ${esc(t('pallets'))})</span>` : ''}`;
+const unitsWord = (p, q) => { const u = punit(p); return Number(q) === 1 || !u ? u : u.replace(/(\S+)$/, w => w + 's'); };
+const qtyText = (p, q) => `${num(q)} ${esc(unitsWord(p, q))}${p?.units_per_pallet && q >= p.units_per_pallet ? ` <span class="muted small">(${num(q / p.units_per_pallet)} ${esc(t('pallets'))})</span>` : ''}`;
 // Price for q units. Buying a full pallet's worth or more (e.g. 40+ bags) gets the pallet rate on EVERY unit;
 // fewer than that pay the regular unit price. Returns { amount, unpriced }.
 function linePrice(p, q) {
@@ -77,6 +80,11 @@ function linePrice(p, q) {
   return { amount: q * Number(unit || 0), unpriced: q > 0 && unit == null };
 }
 const CATS = [['hay', 'Hay', 'Heno'], ['pellets', 'Pellets', 'Pellet']];
+const ICONS = {
+  hay: '<svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="9" width="26" height="15" rx="2.5" fill="#e8c25a"/><path d="M3 14h26M3 19h26" stroke="#b8902e" stroke-width="1.2"/><path d="M11 9v15M21 9v15" stroke="#6b4f16" stroke-width="2"/></svg>',
+  pellets: '<svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 7h16l2 5v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V12z" fill="#7fae5c"/><path d="M6 12h20" stroke="#4d7a35" stroke-width="1.5"/><circle cx="13" cy="19" r="1.6" fill="#2f5a22"/><circle cx="18" cy="17" r="1.6" fill="#2f5a22"/><circle cx="17" cy="22" r="1.6" fill="#2f5a22"/></svg>',
+};
+const catIcon = k => ICONS[k] || '';
 // Products in display order: grouped by section (hay, then pellets), then by their sort number.
 function groupedProducts(list) {
   return CATS.map(([key, en, es]) => [key, S.lang === 'es' ? es : en, list.filter(p => (p.category || 'hay') === key)]).filter(g => g[2].length);
@@ -155,7 +163,7 @@ async function loadCommon() {
     S.profile = pf.data; S.locations = lo.data || [];
     (pp.data || []).forEach(r => { S.prices[r.product_id] = r.wholesale_price; S.pallet[r.product_id] = r.pallet_price ?? null; if ('pallet_price' in r) S.hasPallet = true; });
   }
-  document.getElementById('brandName').textContent = S.settings.company_name || 'Alfalfa Wholesale';
+  document.getElementById('brandName').textContent = S.settings.company_name || 'Alfalfa Depot';
   document.title = S.settings.company_name || 'Alfalfa Wholesale';
 }
 
@@ -178,11 +186,28 @@ function routesFor() {
   return ['welcome'];
 }
 const VIEWS = {};
+const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const TAB_ICONS = {
+  order: ic('<path d="M3 4h2l2.4 11h11L21 7H6.2"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>'),
+  my: ic('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>'),
+  account: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
+  welcome: ic('<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),
+  orders: ic('<path d="M4 13l2-8h12l2 8v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13h5l1 2h4l1-2h5"/>'),
+  inventory: ic('<path d="M3 8l9-5 9 5-9 5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>'),
+  count: ic('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/>'),
+  trucks: ic('<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'),
+  loads: ic('<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'),
+  customers: ic('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.5 0 4.5 1.3 5.5 4"/>'),
+  setup: ic('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'),
+};
 function renderTop() {
   document.getElementById('langBtn').textContent = S.lang === 'en' ? 'ES' : 'EN';
   const so = document.getElementById('signOutBtn'); so.hidden = !S.user; so.textContent = t('signout');
   document.getElementById('whoName').textContent = S.profile ? (S.profile.business_name || S.profile.contact_name || S.profile.email || '') : '';
   const routes = routesFor();
+  const label = r => r === 'order' && isAdmin() ? 'Test order' : t('nav_' + r);
+  document.getElementById('tabbar').innerHTML = routes.length > 1 ? routes.map(r => `<a href="#${r}" class="${r === S.route ? 'on' : ''}">${TAB_ICONS[r] || ''}<span>${esc(label(r))}</span>${r === 'orders' && S.newOrders ? `<i class="dot"></i>` : ''}</a>`).join('') : '';
+  document.body.classList.toggle('has-tabs', routes.length > 1);
   document.getElementById('nav').innerHTML = routes.map(r =>
     `<a href="#${r}" class="${r === S.route ? 'on' : ''}">${esc(r === 'order' && isAdmin() ? 'Test order' : t('nav_' + r))}${r === 'orders' && S.newOrders ? ` <span class="badge b-new">${S.newOrders}</span>` : ''}</a>`).join('');
 }
@@ -208,17 +233,29 @@ function render() {
 
 // ---------------------------------------------------------------- auth
 function catalogHtml(showPrices) {
-  return `<ul class="cat">${ordered(S.products.filter(p => p.active)).map(p => `<li><b>${esc(pname(p))}</b>
+  return `<ul class="cat">${ordered(S.products.filter(p => p.active)).map(p => `<li>${catIcon(p.category || 'hay')}<b>${esc(pname(p))}</b>
     <span class="muted small"> · ${esc(punit(p))}${p.lbs_per_unit ? ` · ~${num(p.lbs_per_unit)} lb` : ''}${p.units_per_pallet ? ` · ${num(p.units_per_pallet)} per pallet` : ''}</span>
     ${showPrices ? `<span style="float:right">${money(S.prices[p.id])}</span>` : ''}</li>`).join('') || `<li class="muted">—</li>`}</ul>`;
 }
+const HERO_ART = `<svg class="hero-art" viewBox="0 0 420 300" aria-hidden="true">
+  <defs><linearGradient id="hb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d77f"/><stop offset="1" stop-color="#d9b04c"/></linearGradient>
+  <g id="hbale"><rect width="120" height="56" rx="8" fill="url(#hb)"/><path d="M38 0v56M82 0v56" stroke="#8a6a24" stroke-width="3.5" opacity=".8"/></g></defs>
+  <ellipse cx="210" cy="268" rx="190" ry="14" fill="#1d3b24" opacity=".12"/>
+  <use href="#hbale" x="20" y="196"/><use href="#hbale" x="150" y="196"/><use href="#hbale" x="280" y="196"/>
+  <use href="#hbale" x="85" y="132"/><use href="#hbale" x="215" y="132"/><use href="#hbale" x="150" y="68"/>
+</svg>`;
+
 function viewAuth() {
   const up = S.authMode === 'signup';
-  main.innerHTML = `<div class="hero">
-    <div><h1>Wholesale alfalfa hay &amp; pellets</h1>
-      <p class="muted">Customers: sign in to see wholesale pricing, check what's in stock at each location, and place orders online.</p>
-      <div class="card"><h3>Products</h3>${catalogHtml(false)}</div></div>
-    <div class="card">
+  main.innerHTML = `<section class="landing">
+      <div class="landing-text"><h1>Premium alfalfa.<br>Wholesale prices.</h1>
+        <p>Hay and pellets for ranchers and trainers, stocked in St. Hedwig and Stephenville, Texas. Order from your phone in a minute.</p></div>
+      ${HERO_ART}
+    </section>
+    <div class="hero">
+    <div class="card"><h2>What we carry</h2>${catalogHtml(false)}
+      <p class="muted small" style="margin:14px 0 0">Wholesale customers: sign in to see prices, check stock at each location and order online.</p></div>
+    <div class="card auth-card">
       <div class="tabs"><button type="button" data-mode="signin" class="${up ? '' : 'on'}">${t('signin')}</button>
         <button type="button" data-mode="signup" class="${up ? 'on' : ''}">${t('signup')}</button></div>
       <form id="authForm">
@@ -315,20 +352,22 @@ VIEWS.welcome = () => {
 VIEWS.account = () => { main.innerHTML = accountForm(); bindAccount(); };
 
 // ---------------------------------------------------------------- customer: place order
-// Order-form rows for one product. Products sold on pallets get two lines — "pallet of N" and single units —
+// Order-form card for one product. Products sold on pallets get two choices — "pallet of N" and single units —
 // that both draw on the same stock (counted in units).
+const stepper = (cls, val, lab) => `<div class="stepper"><button type="button" class="step" data-d="-1" aria-label="Less ${esc(lab)}">−</button><input class="${cls}" type="number" min="0" step="1" inputmode="numeric" value="${val || ''}" placeholder="0" aria-label="${esc(lab)}"><button type="button" class="step" data-d="1" aria-label="More ${esc(lab)}">+</button></div>`;
 function orderRows(p, stock) {
   const av = Math.max(0, stock[p.id] || 0), n = Number(p.units_per_pallet) || 0, c = S.cart[p.id] || 0;
-  const avail = `<td class="n">${av ? num(av) + (n ? `<div class="muted small">${num(Math.floor(av / n))} pallets</div>` : '') : '<span class="muted">0</span>'}</td>`;
-  const input = (cls, val, lab) => `<td><div class="pal"><input class="num ${cls}" type="number" min="0" step="1" inputmode="numeric" value="${val || ''}" aria-label="${esc(lab)}"></div><div class="small pn"></div></td>`;
-  const unitPrice = S.prices[p.id] == null ? '<span class="muted small">Call for price</span>' : `${money(S.prices[p.id])}<span class="muted small">/${esc(punit(p))}</span>`;
-  if (!n) return `<tr data-pid="${p.id}" data-kind="one"><td><b>${esc(pname(p))}</b><div class="muted small">per ${esc(punit(p))}${p.lbs_per_unit ? ` · ~${num(p.lbs_per_unit)} lb` : ''}</div></td>
-      <td class="n">${unitPrice}</td>${avail}${input('q', c, 'Quantity of ' + pname(p))}<td class="n lt"></td></tr>`;
+  const unitPrice = S.prices[p.id] == null ? 'Call for price' : `${money(S.prices[p.id])} per ${esc(punit(p))}`;
+  const availTxt = av ? `${num(av)} ${esc(punit(p))}s in stock${n ? ` (${num(Math.floor(av / n))} pallets)` : ''}` : 'Out of stock — can be backordered';
+  const line = (kind, title, price, cls, val, lab) => `<div class="pc-row" data-pid="${p.id}" data-kind="${kind}">
+      <div class="pc-label"><b>${title}</b><span>${price}</span><span class="pn"></span></div>${stepper(cls, val, lab)}<div class="lt"></div></div>`;
   const rate = S.pallet[p.id] ?? S.prices[p.id];
-  return `<tr data-pid="${p.id}" data-kind="pal"><td><b>${esc(pname(p))} — pallet of ${num(n)}</b><div class="muted small">per pallet · ${num(n)} ${esc(punit(p))}s${p.lbs_per_unit ? ` · ~${num(n * p.lbs_per_unit)} lb` : ''}</div></td>
-      <td class="n">${rate == null ? '<span class="muted small">Call for price</span>' : `${money(n * rate)}<span class="muted small">/pallet</span>`}</td>${avail}${input('qp', Math.floor(c / n), 'Pallets of ' + pname(p))}<td class="n lt"></td></tr>
-    <tr data-pid="${p.id}" data-kind="bag"><td><b>${esc(pname(p))} — single ${esc(punit(p))}s</b><div class="muted small">per ${esc(punit(p))}${p.lbs_per_unit ? ` · ~${num(p.lbs_per_unit)} lb` : ''}</div></td>
-      <td class="n">${unitPrice}</td><td class="n"></td>${input('ql', c % n, `Single ${punit(p)}s of ${pname(p)}`)}<td class="n lt"></td></tr>`;
+  return `<article class="pcard">
+    <div class="pc-head">${catIcon(p.category || 'hay')}<div><h3>${esc(pname(p))}</h3><p class="${av ? 'muted' : 'warn-txt'}">${availTxt}</p></div></div>
+    ${n ? line('pal', `Pallet of ${num(n)}`, rate == null ? 'Call for price' : `${money(n * rate)} per pallet`, 'qp', Math.floor(c / n), `pallets of ${pname(p)}`)
+          + line('bag', `Single ${esc(punit(p))}s`, unitPrice, 'ql', c % n, `single ${punit(p)}s of ${pname(p)}`)
+        : line('one', `${esc(punit(p)).replace(/^./, m => m.toUpperCase())}s`, unitPrice, 'q', c, `${punit(p)}s of ${pname(p)}`)}
+  </article>`;
 }
 
 VIEWS.order = async () => {
@@ -342,27 +381,35 @@ VIEWS.order = async () => {
   (await must(sb.from('inventory').select('product_id,qty').eq('location_id', S.orderLoc))).forEach(r => (stock[r.product_id] = Number(r.qty)));
   if (!fresh(tok)) return;
   const backAllowed = S.settings.allow_backorders !== false;
-  main.innerHTML = `<div class="head"><h1>Place an order</h1></div>
-  <div class="hero order-grid">
-    <div class="card scroll"><table class="stack"><thead><tr><th>Product</th><th class="n">Price</th><th class="n">Available</th><th>Quantity</th><th class="n">Line total</th></tr></thead><tbody>
-    ${groupedProducts(prods).map(([, label, list]) => `<tr><td colspan="5" class="grp">${esc(label)}</td></tr>` + list.map(p => orderRows(p, stock)).join('')).join('')}
-    </tbody></table></div>
-    <form id="of" class="card">
-      <p><label for="o_loc">Pick up from / ship from</label><select id="o_loc">${locs.map(l => `<option value="${l.id}" ${l.id === S.orderLoc ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></p>
-      <p><label for="o_need">Needed by</label><input id="o_need" type="date" min="${today()}"></p>
-      <p><label for="o_ful">Pickup or delivery</label><select id="o_ful"><option value="pickup">Pickup</option><option value="delivery">Delivery</option></select></p>
-      <p id="o_adw" hidden><label for="o_ad">Delivery address</label><textarea id="o_ad">${esc(S.profile.address)}</textarea></p>
-      <p><label for="o_notes">Notes</label><textarea id="o_notes" placeholder="Anything we should know"></textarea></p>
-      <div id="o_warn"></div>
-      <p class="muted small" id="o_wt"></p>
-      <div class="head"><span>Total</span><span class="total" id="o_total">$0.00</span></div>
-      <button type="submit" style="width:100%">Send order</button>
-    </form></div>`;
+  const seg = (name, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, lab]) => `<label class="seg-opt"><input type="radio" name="${name}" value="${esc(v)}" ${String(v) === String(cur) ? 'checked' : ''}><span>${esc(lab)}</span></label>`).join('')}</div>`;
+  main.innerHTML = `<div class="page-head"><h1>New order</h1><p class="muted">Wholesale prices for ${esc(S.profile.business_name || S.profile.contact_name || 'your account')}</p></div>
+  <form id="of" class="order-layout">
+    <div class="order-main">
+      <section class="step-sec"><h2 class="sec"><span class="num-badge">1</span>Where are you picking up?</h2>${seg('o_loc', locs.map(l => [l.id, l.name]), S.orderLoc)}</section>
+      <section class="step-sec"><h2 class="sec"><span class="num-badge">2</span>What do you need?</h2>
+        ${groupedProducts(prods).map(([key, label, list]) => `<h3 class="grp-title">${catIcon(key)}${esc(label)}</h3><div class="plist">${list.map(p => orderRows(p, stock)).join('')}</div>`).join('')}
+      </section>
+    </div>
+    <aside class="order-side">
+      <section class="card"><h2 class="sec"><span class="num-badge">3</span>Details</h2>
+        <label>Pickup or delivery</label>${seg('o_ful', [['pickup', 'I’ll pick it up'], ['delivery', 'Deliver it']], 'pickup')}
+        <p id="o_adw" hidden><label for="o_ad">Delivery address</label><textarea id="o_ad">${esc(S.profile.address)}</textarea></p>
+        <p><label for="o_need">Needed by (optional)</label><input id="o_need" type="date" min="${today()}"></p>
+        <p><label for="o_notes">Notes (optional)</label><textarea id="o_notes" placeholder="Gate code, trailer size, anything we should know"></textarea></p>
+        <div id="o_warn"></div>
+        <div id="o_summary" class="summary"></div>
+        <div class="total-row"><span>Total</span><span class="total" id="o_total">$0.00</span></div>
+        <p class="muted small" id="o_wt"></p>
+        <button type="submit" class="big wide">Place order</button>
+      </section>
+    </aside>
+  </form>
+  <div class="checkout-bar"><div><span class="muted small">Total</span><b id="o_total_m">$0.00</b></div><button type="button" class="big" id="o_go">Review &amp; order</button></div>`;
   const recalc = () => {
     let total = 0, unpriced = false, short = [];
     const val = el => Math.max(0, Math.floor(Number(el?.value) || 0));
     for (const p of prods) {
-      const rows = [...main.querySelectorAll(`tr[data-pid="${p.id}"]`)]; if (!rows.length) continue;
+      const rows = [...main.querySelectorAll(`.pc-row[data-pid="${p.id}"]`)]; if (!rows.length) continue;
       const n = Number(p.units_per_pallet) || 0, row = k => rows.find(r => r.dataset.kind === k);
       const pallets = n ? val(row('pal')?.querySelector('.qp')) : 0, singles = n ? val(row('bag')?.querySelector('.ql')) : val(row('one')?.querySelector('.q'));
       const q = pallets * n + singles; S.cart[p.id] = q;
@@ -371,21 +418,29 @@ VIEWS.order = async () => {
       if (n) {
         show(row('pal'), pallets * n); show(row('bag'), singles);
         row('pal').querySelector('.pn').textContent = pallets ? `= ${num(pallets * n)} ${punit(p)}s` : '';
-        row('bag').querySelector('.pn').textContent = singles && q >= n && S.pallet[p.id] != null ? 'at pallet rate' : '';
+        row('bag').querySelector('.pn').textContent = singles && q >= n && S.pallet[p.id] != null ? 'Pallet rate applied' : '';
       } else show(row('one'), q);
       if (q && lp.unpriced) unpriced = true;
       total += lp.amount;
       if (q > Math.max(0, stock[p.id] || 0)) short.push(pname(p));
     }
-    f_('o_total').textContent = money(total);
+    f_('o_total').textContent = money(total); f_('o_total_m').textContent = money(total);
+    const picked = prods.filter(p => S.cart[p.id] > 0);
+    f_('o_summary').innerHTML = picked.length ? `<ul class="items">${picked.map(p => `<li><span>${esc(pname(p))}</span><span>${qtyText(p, S.cart[p.id])}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing added yet — use the + buttons.</p>';
+    main.querySelectorAll('.pcard').forEach(c => c.classList.toggle('picked', [...c.querySelectorAll('input')].some(i => Number(i.value) > 0)));
     f_('o_wt').textContent = `Estimated weight: ${num(weightOf(S.cart))} lb${unpriced ? ' · items marked “Call for price” are priced when we confirm' : ''}`;
     f_('o_warn').innerHTML = short.length ? `<div class="${backAllowed ? 'note' : 'err'}">More than we have in stock: ${esc(short.join(', '))}. ${backAllowed ? 'The extra will be backordered and filled from the next truck.' : 'Please lower the quantity.'}</div>` : '';
   };
   recalc();
   main.oninput = e => { if (e.target.matches('.q, .qp, .ql')) recalc(); };
   main.onchange = e => {
-    if (e.target.id === 'o_loc') { S.orderLoc = Number(e.target.value); VIEWS.order(); }
-    if (e.target.id === 'o_ful') f_('o_adw').hidden = e.target.value !== 'delivery';
+    if (e.target.name === 'o_loc') { S.orderLoc = Number(e.target.value); VIEWS.order(); }
+    if (e.target.name === 'o_ful') f_('o_adw').hidden = e.target.value !== 'delivery';
+  };
+  main.onclick = e => {
+    const st = e.target.closest('.step');
+    if (st) { const inp = st.parentElement.querySelector('input'); inp.value = Math.max(0, (Number(inp.value) || 0) + Number(st.dataset.d)) || ''; recalc(); return; }
+    if (e.target.id === 'o_go') document.querySelector('.order-side').scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   main.onsubmit = async e => {
     e.preventDefault();
@@ -393,7 +448,7 @@ VIEWS.order = async () => {
     if (!items.length) return toast('Add a quantity for at least one product.', true);
     await busy(e.target.querySelector('button[type=submit]'), async () => {
       const id = await must(sb.rpc('place_order', { p_location: S.orderLoc, p_need_by: f_('o_need').value || null,
-        p_fulfillment: f_('o_ful').value, p_address: f_('o_ad').value, p_notes: f_('o_notes').value, p_items: items }));
+        p_fulfillment: main.querySelector('input[name=o_ful]:checked')?.value || 'pickup', p_address: f_('o_ad').value, p_notes: f_('o_notes').value, p_items: items }));
       S.cart = {}; toast(`Order #${id} sent — thank you!`); location.hash = isAdmin() ? '#orders' : '#my';
     });
   };
@@ -401,6 +456,23 @@ VIEWS.order = async () => {
 };
 
 // ---------------------------------------------------------------- order card (shared)
+// "How to pay" buttons for an order total. Venmo and Cash App open with the amount filled in; Zelle has no pay links,
+// so it shows where to send with a Copy button.
+function payBlock(o) {
+  const amt = Number(o.total || 0).toFixed(2), note = encodeURIComponent(`${S.settings.company_name || 'Alfalfa Depot'} order #${o.id}`);
+  const clean = v => String(v || '').trim().replace(/^[@$]/, '');
+  const btns = [];
+  if (clean(PAY.venmo)) btns.push(`<a class="paybtn venmo" href="https://venmo.com/${encodeURIComponent(clean(PAY.venmo))}?txn=pay&amount=${amt}&note=${note}" target="_blank" rel="noopener">Pay with Venmo</a>`);
+  if (clean(PAY.cashapp)) btns.push(`<a class="paybtn cashapp" href="https://cash.app/$${encodeURIComponent(clean(PAY.cashapp))}/${amt}" target="_blank" rel="noopener">Pay with Cash App</a>`);
+  if (clean(PAY.zelle)) btns.push(`<div class="paybtn zelle"><span>Zelle to <b>${esc(clean(PAY.zelle))}</b></span><button type="button" class="light sm copyzelle" data-v="${esc(clean(PAY.zelle))}">Copy</button></div>`);
+  if (!btns.length || !(Number(o.total) > 0) || o.status === 'cancelled') return '';
+  return `<div class="pay"><p class="small muted">Pay ${money(o.total)} — put order #${o.id} in the note</p><div class="paybtns">${btns.join('')}</div></div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.copyzelle'); if (!b) return;
+  navigator.clipboard?.writeText(b.dataset.v).then(() => toast('Copied — paste it in your bank’s Zelle screen'), () => toast(b.dataset.v));
+});
+
 function orderCard(o, admin) {
   S.orderMap = S.orderMap || {}; S.orderMap[o.id] = o;
   const c = o.customer || {};
@@ -411,6 +483,7 @@ function orderCard(o, admin) {
     ${o.fulfillment === 'delivery' && o.delivery_address ? `<div class="small"><b>Deliver to:</b> ${esc(o.delivery_address)}</div>` : ''}
     <ul class="items">${(o.order_items || []).map(i => `<li><span>${qtyText(prod(i.product_id), i.qty)} — ${esc(pname(prod(i.product_id)))}</span><span>${i.line_total != null ? money(i.line_total) : i.unit_price == null ? '—' : money(i.qty * i.unit_price)}</span></li>`).join('')}</ul>
     ${o.notes ? `<div class="small"><b>Notes:</b> ${esc(o.notes)}</div>` : ''}
+    ${admin ? '' : payBlock(o)}
     <div class="head" style="margin:10px 0 0"><b>${money(o.total)}</b>
       <div class="btns">${o.status !== 'cancelled' ? `<button type="button" class="light sm invoice">Invoice PDF</button>` : ''}${admin && hasTexts() && o.status !== 'cancelled' ? `<button type="button" class="light sm textinv" title="${o.invoice_texted_at ? 'Last texted ' + esc(stamp(o.invoice_texted_at)) : 'Not texted yet'}">${o.invoice_texted_at ? 'Text again' : 'Text invoice'}</button>` : ''}${admin && !['completed', 'cancelled'].includes(o.status) ? `
         <select class="st" aria-label="Status">${['new', 'confirmed', 'ready', 'completed'].map(s => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${t('st_' + s)}</option>`).join('')}</select>
@@ -511,7 +584,7 @@ async function viewPublicInvoice(tok) {
     <p class="muted">${esc(data.company || '')} · ${esc(o.location_name)} · placed ${day(o.created_at)}</p>
     <p><b>${esc(o.customer.business_name || o.customer.contact_name || '')}</b></p>
     <ul class="items">${o.order_items.map(i => `<li><span>${qtyText(prod(i.product_id), i.qty)} — ${esc(prod(i.product_id)?.name || 'Product')}</span><span>${i.line_total != null ? money(i.line_total) : i.unit_price == null ? '—' : money(i.qty * i.unit_price)}</span></li>`).join('')}</ul>
-    <div class="head"><span>Total</span><span class="total">${money(o.total)}</span></div></div>`;
+    <div class="head"><span>Total</span><span class="total">${money(o.total)}</span></div>${payBlock(o)}</div>`;
   main.onclick = e => { if (e.target.id === 'dlInv') busy(e.target, async () => (await invoicePdf(o)).save(`Invoice-${o.id}.pdf`)); };
 }
 
@@ -599,7 +672,7 @@ VIEWS.count = async () => {
       <td>${p.units_per_pallet
         ? `<div class="pal"><input class="num cp" type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(t('pallets'))}"><span class="small">${esc(t('pallets'))}${isMx ? '' : ' +'}</span>
            ${isMx ? '' : `<input class="num cl" type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(t('loose'))}"><span class="small">${esc(t('loose'))}</span>`}</div><div class="small muted tot"></div>`
-        : `<div class="pal"><input class="num cn" type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(t('newcount'))}"><span class="small">${esc(punit(p))}</span></div>`}</td></tr>`; }).join('')}
+        : `<div class="pal"><input class="num cn" type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(t('newcount'))}"><span class="small">${esc(unitsWord(p, 2))}</span></div>`}</td></tr>`; }).join('')}
     </tbody></table>
     <p><label for="c_note">${t('note')}</label><input id="c_note" maxlength="300"></p>
     <button type="submit">${t('save_counts')}</button></form>
@@ -852,7 +925,7 @@ VIEWS.setup = () => {
     <button type="submit" style="margin-top:12px">Save settings</button></form>
   <div class="card scroll"><h2>Products &amp; wholesale prices</h2><p class="muted small">Use ▲ ▼ to set the order customers see. Leave a price blank to show “Call for price”. Spanish names are what your partners see.${S.hasPallet ? ' Pallet rate is the price per bag when a customer buys a full pallet or more (e.g. 40+ bags) — every bag in that order gets it.' : ''}</p>
     <table class="stack"><thead><tr><th>Order</th><th>Section</th><th>Name</th><th>Spanish name</th><th>Unit / ES</th><th>lb per unit</th><th>Per pallet</th><th>Price</th>${S.hasPallet ? '<th>Pallet rate (each)</th>' : ''}<th>Active</th>${hasMx ? '<th>Mexico count</th>' : ''}<th></th></tr></thead><tbody>
-    ${groupedProducts(S.products).map(([key, label, all]) => `<tr><td colspan="${(S.hasPallet ? 11 : 10) + (hasMx ? 1 : 0)}" class="grp">${esc(label)}</td></tr>` + all.map((p, i) => `<tr data-pid="${p.id}"><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="light sm" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} up">▲</button><button type="button" class="light sm" data-move="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} down">▼</button></div></td>
+    ${groupedProducts(S.products).map(([key, label, all]) => `<tr><td colspan="${(S.hasPallet ? 11 : 10) + (hasMx ? 1 : 0)}" class="grp">${catIcon(key)}${esc(label)}</td></tr>` + all.map((p, i) => `<tr data-pid="${p.id}"><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="light sm" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} up">▲</button><button type="button" class="light sm" data-move="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} down">▼</button></div></td>
       <td><select class="p_cat" aria-label="Section">${CATS.map(([k, en]) => `<option value="${k}" ${k === (p.category || 'hay') ? 'selected' : ''}>${en}</option>`).join('')}</select></td>
       <td><input class="p_name" value="${esc(p.name)}" aria-label="Name"></td><td><input class="p_es" value="${esc(p.name_es)}" aria-label="Spanish name"></td>
       <td><div class="pal"><input class="p_unit" value="${esc(p.unit)}" aria-label="Unit"><input class="p_unit_es" value="${esc(p.unit_es)}" aria-label="Spanish unit"></div></td>

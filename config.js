@@ -3,3 +3,10 @@
 // in supabase/schema.sql decide what each logged-in person can see and do.
 export const SUPABASE_URL = 'https://wyycmqivtfhejadfhhwl.supabase.co';
 export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind5eWNtcWl2dGZoZWphZGZoaHdsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MzExMTAsImV4cCI6MjExMjUwNzExMH0.KmVRHjBhLb_Tf7tDTfeZILDrX0Qj_OrpykYuQAKhZPA';
+
+// How customers can pay. Leave any of these blank ('') to hide that option.
+export const PAYMENTS = {
+  venmo: '',    // Venmo username, without the @  (e.g. 'Alfalfa-Depot')
+  cashapp: '',  // Cash App $cashtag, without the $ (e.g. 'AlfalfaDepot')
+  zelle: '',    // email or phone your Zelle is registered to
+};
