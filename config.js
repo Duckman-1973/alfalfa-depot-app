@@ -16,7 +16,7 @@ export const CONTACT = {
   phone: '(210) 889-4809',   // becomes Call and Text buttons
   email: 'david@buildmodern.com',
   locations: [
-    { name: 'St. Hedwig, TX', address: '', hours: '' },
+    { name: 'St. Hedwig, TX', address: '15110 New Berlin Rd, St. Hedwig, TX', hours: '' },
     { name: 'Stephenville, TX', address: '', hours: '' },
   ],
 };
