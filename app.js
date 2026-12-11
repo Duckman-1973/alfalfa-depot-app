@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102241';
+import * as CFG from './config.js?v=202612111609';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -43,7 +43,7 @@ const T = {
     signin: 'Sign in', signup: 'Create account', become_amb: 'Become an Ambassador', email: 'Email', password: 'Password', business: 'Business name',
     contact: 'Contact name', phone: 'Phone', address: 'Delivery address', forgot: 'Forgot password?', signout: 'Sign out',
     nav_order: 'Place order', nav_my: 'My orders', nav_account: 'Account', nav_welcome: 'Welcome', nav_count: 'Count',
-    nav_loads: 'Trucks', nav_orders: 'Orders', nav_inventory: 'Inventory', nav_trucks: 'Trucks', nav_customers: 'Customers', nav_setup: 'Setup',
+    nav_loads: 'Trucks', nav_orders: 'Orders', nav_inventory: 'Inventory', nav_trucks: 'Trucks', nav_customers: 'Customers', nav_followups: 'Follow-ups', nav_setup: 'Setup',
     count_title: 'Inventory count', count_help: 'Type what you have on hand right now. Leave a row blank if it didn’t change — only rows you fill in are saved.',
     location: 'Location', product: 'Product', current: 'In stock now', newcount: 'New count', pallets: 'pallets', loose: 'loose',
     save_counts: 'Save counts', saved: 'Saved', nochange: 'Nothing to save — fill in at least one new count.', updated: 'updated',
@@ -62,7 +62,7 @@ const T = {
     signin: 'Iniciar sesión', signup: 'Crear cuenta', become_amb: 'Hazte Embajador', email: 'Correo', password: 'Contraseña', business: 'Nombre del negocio',
     contact: 'Nombre de contacto', phone: 'Teléfono', address: 'Dirección de entrega', forgot: '¿Olvidaste tu contraseña?', signout: 'Salir',
     nav_order: 'Hacer pedido', nav_my: 'Mis pedidos', nav_account: 'Cuenta', nav_welcome: 'Bienvenido', nav_count: 'Conteo',
-    nav_loads: 'Camiones', nav_orders: 'Pedidos', nav_inventory: 'Inventario', nav_trucks: 'Camiones', nav_customers: 'Clientes', nav_setup: 'Configuración',
+    nav_loads: 'Camiones', nav_orders: 'Pedidos', nav_inventory: 'Inventario', nav_trucks: 'Camiones', nav_customers: 'Clientes', nav_followups: 'Seguimiento', nav_setup: 'Configuración',
     count_title: 'Conteo de inventario', count_help: 'Escribe lo que tienes ahora mismo. Deja en blanco lo que no cambió — solo se guardan las filas que llenes.',
     location: 'Ubicación', product: 'Producto', current: 'En existencia', newcount: 'Nuevo conteo', pallets: 'tarimas', loose: 'sueltos',
     save_counts: 'Guardar conteo', saved: 'Guardado', nochange: 'Nada que guardar — llena al menos un conteo nuevo.', updated: 'actualizado',
@@ -95,7 +95,7 @@ const lname = id => S.locations.find(l => l.id === Number(id))?.name || '—';
 const badge = s => `<span class="badge b-${esc(s)}">${esc(t('st_' + s))}</span>`;
 const weightOf = items => Object.entries(items).reduce((a, [pid, q]) => a + (Number(q) || 0) * Number(prod(pid)?.lbs_per_unit || 0), 0);
 const unitsWord = (p, q) => { const u = punit(p); return Number(q) === 1 || !u ? u : u.replace(/(\S+)$/, w => w + 's'); };
-const qtyText = (p, q) => `${num(q)} ${esc(unitsWord(p, q))}${p?.units_per_pallet && q >= p.units_per_pallet ? ` <span class="muted small">(${num(q / p.units_per_pallet)} ${esc(t('pallets'))})</span>` : ''}`;
+const qtyText = (p, q) => `${num(q)} ${esc(unitsWord(p, q))}${p?.units_per_pallet && q >= p.units_per_pallet ? ` <span class="muted small">(${num(q / p.units_per_pallet)} ${esc(q / p.units_per_pallet === 1 ? (S.lang === 'es' ? 'tarima' : 'pallet') : t('pallets'))})</span>` : ''}`;
 // Price for q units. Buying a full pallet's worth or more (e.g. 40+ bags) gets the pallet rate on EVERY unit;
 // fewer than that pay the regular unit price. Returns { amount, unpriced }.
 function linePrice(p, q) {
@@ -205,7 +205,7 @@ function watchOrders() {
 // ---------------------------------------------------------------- routing
 function routesFor() {
   if (!S.profile) return [];
-  if (role() === 'admin') return ['orders', 'inventory', 'count', 'trucks', 'customers', 'setup', 'order'];
+  if (role() === 'admin') return ['orders', 'followups', 'inventory', 'count', 'trucks', 'customers', 'setup', 'order'];
   if (role() === 'partner') return ['count', 'loads'];
   if (S.profile.approved) return ['order', 'my', 'account'];
   return ['welcome'];
@@ -222,6 +222,7 @@ const TAB_ICONS = {
   count: ic('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/>'),
   trucks: ic('<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'),
   loads: ic('<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'),
+  followups: ic('<path d="M6 3h12v18l-6-4-6 4z"/><path d="M9 8h6M9 12h4"/>'),
   customers: ic('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.5 0 4.5 1.3 5.5 4"/>'),
   setup: ic('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'),
 };
@@ -1046,6 +1047,53 @@ function truckFormHtml(f, prods, cap) {
 }
 
 // ---------------------------------------------------------------- admin: customers & users
+// ---------------------------------------------------------------- admin: follow-ups (reorder rhythm)
+// Each customer's usual gap = median days between their orders. Due = last order + usual gap.
+// Overdue = more than GRACE days past due. One-order customers are listed separately until a pattern exists.
+VIEWS.followups = async () => {
+  const tok = S.tok, GRACE = Number(ls.get('fuGrace')) || 5, DAY = 864e5;
+  main.innerHTML = `<p class="muted">${t('loading')}</p>`;
+  const rows = await must(sb.from('orders').select('id,customer_id,created_at,status,total,location_id,customer:profiles(business_name,contact_name,phone,email), order_items(product_id,qty)')
+    .neq('status', 'cancelled').order('created_at', { ascending: true }).limit(3000));
+  if (!fresh(tok)) return;
+  const now = Date.now(), dayOf = d => Math.floor(new Date(d).getTime() / DAY);
+  const by = {};
+  rows.forEach(o => { (by[o.customer_id] ||= { c: o.customer || {}, orders: [] }).orders.push(o); });
+  const list = Object.values(by).map(x => {
+    const days = [...new Set(x.orders.map(o => dayOf(o.created_at)))].sort((p, q) => p - q);   // one order per day counts once
+    const gaps = days.slice(1).map((d, i) => d - days[i]).sort((p, q) => p - q);
+    const usual = gaps.length ? gaps[Math.floor((gaps.length - 1) / 2)] : null;
+    const last = x.orders[x.orders.length - 1], lastDay = days[days.length - 1];
+    const since = Math.floor(now / DAY) - lastDay, late = usual != null ? since - usual : null;
+    return { ...x, usual, last, since, late, count: x.orders.length, spent: x.orders.reduce((s, o) => s + Number(o.total || 0), 0) };
+  });
+  const overdue = list.filter(x => x.usual != null && x.late >= GRACE).sort((p, q) => q.late - p.late);
+  const soon = list.filter(x => x.usual != null && x.late > -5 && x.late < GRACE).sort((p, q) => q.late - p.late);
+  const steady = list.filter(x => x.usual != null && x.late <= -5).sort((p, q) => q.late - p.late);
+  const single = list.filter(x => x.usual == null).sort((p, q) => q.since - p.since);
+  const lastItems = o => (o.order_items || []).map(i => qtyText(prod(i.product_id), i.qty) + ' ' + esc(prod(i.product_id)?.name || '')).join(', ');
+  const tel = v => String(v || '').replace(/[^\d+]/g, '');
+  const card = (x, kind) => {
+    const c = x.c, ph = tel(c.phone);
+    const status = kind === 'over' ? `<span class="badge b-new">${x.late} day${x.late === 1 ? '' : 's'} past due</span>`
+      : kind === 'soon' ? `<span class="badge b-confirmed">${x.late >= 0 ? (x.late === 0 ? 'due today' : `${x.late} day${x.late === 1 ? '' : 's'} past due`) : `due in ${-x.late} day${x.late === -1 ? '' : 's'}`}</span>`
+      : kind === 'single' ? `<span class="badge">1 order</span>` : `<span class="badge b-completed">on track</span>`;
+    return `<div class="card fu"><div class="head" style="margin-bottom:6px"><h3 style="margin:0">${esc(c.business_name || c.contact_name || c.email || 'Customer')}</h3>${status}</div>
+      <p class="muted small" style="margin:0 0 6px">${x.usual != null ? `Usually every <b>${x.usual}</b> day${x.usual === 1 ? '' : 's'} · ` : ''}last order ${x.since === 0 ? 'today' : `${x.since} day${x.since === 1 ? '' : 's'} ago`} (${day(x.last.created_at)}) · ${x.count} order${x.count === 1 ? '' : 's'} · ${money(x.spent)} total</p>
+      <p class="small" style="margin:0 0 10px">Last time: ${lastItems(x.last) || '—'}</p>
+      <div class="btns">${ph ? `<a class="btn sm" href="tel:${esc(ph)}">Call ${esc(c.phone)}</a><a class="btn sm light-btn" href="sms:${esc(ph)}">Text</a>` : ''}${c.email ? `<a class="btn sm light-btn" href="mailto:${esc(c.email)}">Email</a>` : ''}</div></div>`;
+  };
+  const section = (title, arr, kind, empty) => `<h2 class="sec" style="margin-top:22px">${title} <span class="badge">${arr.length}</span></h2>${arr.length ? arr.map(x => card(x, kind)).join('') : `<p class="muted">${empty}</p>`}`;
+  main.innerHTML = `<div class="page-head"><h1>Follow-ups</h1><p class="muted">Learns how often each Ambassador usually orders and flags anyone running late, so you can check in.</p></div>
+    <div class="row" style="margin-bottom:6px"><div style="max-width:260px"><label for="fu_g">Flag as overdue after</label><select id="fu_g">${[3, 5, 7, 10, 14].map(g => `<option value="${g}" ${g === GRACE ? 'selected' : ''}>${g} days past their usual date</option>`).join('')}</select></div></div>
+    ${section('Overdue — give them a call', overdue, 'over', 'Nobody is overdue right now.')}
+    ${section('Due soon', soon, 'soon', 'Nobody is due in the next few days.')}
+    ${section('One order so far', single, 'single', 'No first-time customers yet.')}
+    ${steady.length ? `<details class="card" style="margin-top:22px"><summary><b>On track (${steady.length})</b></summary>${steady.map(x => card(x, 'steady')).join('')}</details>` : ''}
+    <p class="muted small" style="margin-top:18px">Based on Ambassador orders placed in the app (cancelled orders don't count). Retail text orders aren't included.</p>`;
+  main.onchange = e => { if (e.target.id === 'fu_g') { ls.set('fuGrace', e.target.value); VIEWS.followups(); } };
+};
+
 VIEWS.customers = async () => {
   const tok = S.tok;
   main.innerHTML = `<p class="muted">${t('loading')}</p>`;
