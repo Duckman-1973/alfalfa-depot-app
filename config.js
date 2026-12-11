@@ -8,7 +8,7 @@ export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 export const PAYMENTS = {
   venmo: 'David-Robertson-215',  // Venmo username, without the @  (e.g. 'Alfalfa-Depot')
   cashapp: 'Buildmodern',  // Cash App $cashtag, without the $ (e.g. 'AlfalfaDepot')
-  zelle: '',    // email or phone your Zelle is registered to
+  zelle: 'AlfalfaDepot',  // email or phone your Zelle is registered to
 };
 
 // Shown on the public front page. Leave blank ('') to hide a line.
