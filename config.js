@@ -36,6 +36,7 @@ export const RETAIL_PRICES = {
   'PEL-14-BAG': 19,   // .250 Equine — 50 lb bag
   'PEL-58-TOTE': 620, // 5/8" 2,000 lb tote
   'PEL-14-TOTE': 620, // 1/4" 2,000 lb tote
+  'HAY-2STRING': 18,  // 2-string bale
 };
 // Other pellet totes (e.g. the 1,540 lb tote) are priced at the same rate per pound: $620 / 2,000 lb = $0.31/lb.
 export const RETAIL_TOTE_PER_LB = 0.31;
