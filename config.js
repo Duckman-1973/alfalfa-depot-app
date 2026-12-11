@@ -6,8 +6,8 @@ export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 
 // How customers can pay. Leave any of these blank ('') to hide that option.
 export const PAYMENTS = {
-  venmo: '',    // Venmo username, without the @  (e.g. 'Alfalfa-Depot')
-  cashapp: '',  // Cash App $cashtag, without the $ (e.g. 'AlfalfaDepot')
+  venmo: 'David-Robertson-215',  // Venmo username, without the @  (e.g. 'Alfalfa-Depot')
+  cashapp: 'Buildmodern',  // Cash App $cashtag, without the $ (e.g. 'AlfalfaDepot')
   zelle: '',    // email or phone your Zelle is registered to
 };
 
