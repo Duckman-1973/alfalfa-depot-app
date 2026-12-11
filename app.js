@@ -1,7 +1,8 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102133';
+import * as CFG from './config.js?v=202612102138';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
+const CONTACT = CFG.CONTACT || {};
 
 const notConfigured = SUPABASE_URL.includes('YOUR-PROJECT');
 const sb = notConfigured ? null : createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -16,7 +17,7 @@ const S = { user: null, profile: null, settings: {}, products: [], prices: {}, l
 // ---------------------------------------------------------------- i18n
 const T = {
   en: {
-    signin: 'Sign in', signup: 'Create account', email: 'Email', password: 'Password', business: 'Business name',
+    signin: 'Sign in', signup: 'Create account', become_amb: 'Become an Ambassador', email: 'Email', password: 'Password', business: 'Business name',
     contact: 'Contact name', phone: 'Phone', address: 'Delivery address', forgot: 'Forgot password?', signout: 'Sign out',
     nav_order: 'Place order', nav_my: 'My orders', nav_account: 'Account', nav_welcome: 'Welcome', nav_count: 'Count',
     nav_loads: 'Trucks', nav_orders: 'Orders', nav_inventory: 'Inventory', nav_trucks: 'Trucks', nav_customers: 'Customers', nav_setup: 'Setup',
@@ -35,7 +36,7 @@ const T = {
     r_count: 'Count', r_order: 'Order', r_order_cancel: 'Order cancelled', r_truck_out: 'Truck left', r_truck_in: 'Truck arrived', r_truck_return: 'Truck cancelled',
   },
   es: {
-    signin: 'Iniciar sesión', signup: 'Crear cuenta', email: 'Correo', password: 'Contraseña', business: 'Nombre del negocio',
+    signin: 'Iniciar sesión', signup: 'Crear cuenta', become_amb: 'Hazte Embajador', email: 'Correo', password: 'Contraseña', business: 'Nombre del negocio',
     contact: 'Nombre de contacto', phone: 'Teléfono', address: 'Dirección de entrega', forgot: '¿Olvidaste tu contraseña?', signout: 'Salir',
     nav_order: 'Hacer pedido', nav_my: 'Mis pedidos', nav_account: 'Cuenta', nav_welcome: 'Bienvenido', nav_count: 'Conteo',
     nav_loads: 'Camiones', nav_orders: 'Pedidos', nav_inventory: 'Inventario', nav_trucks: 'Camiones', nav_customers: 'Clientes', nav_setup: 'Configuración',
@@ -126,6 +127,7 @@ let lastUid;
 async function boot() {
   document.getElementById('langBtn').onclick = () => { S.lang = S.lang === 'en' ? 'es' : 'en'; ls.set('lang', S.lang); render(); };
   document.getElementById('signOutBtn').onclick = async () => { await sb.auth.signOut(); location.hash = ''; };
+  document.getElementById('wholesaleBtn').onclick = () => document.getElementById('wholesale')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (notConfigured) {
     main.innerHTML = `<div class="card auth"><h2>Almost there</h2><p>Open <b>config.js</b> and paste your Supabase project URL and anon key, then reload. See README.md for the full setup.</p></div>`;
     return;
@@ -202,7 +204,10 @@ const TAB_ICONS = {
 };
 function renderTop() {
   document.getElementById('langBtn').textContent = S.lang === 'en' ? 'ES' : 'EN';
+  const sub = !S.profile ? '' : role() === 'admin' ? 'Admin' : role() === 'partner' ? (S.lang === 'es' ? 'Socio' : 'Partner') : S.profile.approved ? 'Ambassador Pricing' : 'Ambassador application pending';
+  const bs = document.getElementById('brandSub'); bs.textContent = sub; bs.hidden = !sub;
   const so = document.getElementById('signOutBtn'); so.hidden = !S.user; so.textContent = t('signout');
+  const wl = document.getElementById('wholesaleBtn'); if (wl) wl.hidden = !!S.user || notConfigured;
   document.getElementById('whoName').textContent = S.profile ? (S.profile.business_name || S.profile.contact_name || S.profile.email || '') : '';
   const routes = routesFor();
   const label = r => r === 'order' && isAdmin() ? 'Test order' : t('nav_' + r);
@@ -245,19 +250,61 @@ const HERO_ART = `<svg class="hero-art" viewBox="0 0 420 300" aria-hidden="true"
   <use href="#hbale" x="85" y="132"/><use href="#hbale" x="215" y="132"/><use href="#hbale" x="150" y="68"/>
 </svg>`;
 
+// Product thumbnails: clean drawings picked by product type.
+function thumb(p) {
+  const u = String(p.unit || '').toLowerCase(), lb = Number(p.lbs_per_unit) || 0, hay = (p.category || 'hay') === 'hay';
+  const g = `<defs><linearGradient id="tg${p.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d77f"/><stop offset="1" stop-color="#d6ab45"/></linearGradient>
+    <linearGradient id="tp${p.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1e6"/><stop offset="1" stop-color="#ddd6c0"/></linearGradient></defs>`;
+  const bale = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(10, h / 5)}" fill="url(#tg${p.id})"/><path d="M${x + w * .32} ${y}v${h}M${x + w * .68} ${y}v${h}" stroke="#8a6a24" stroke-width="3" opacity=".8"/>`;
+  let art;
+  if (hay && /bundle|paquete/.test(u + ' ' + (p.name || '').toLowerCase())) art = [0, 1, 2].map(r => [0, 1, 2].map(c => bale(28 + c * 50 - (r % 2) * 0, 108 - r * 30, 46, 26)).join('')).join('') + '<path d="M24 140h160" stroke="#8a6a24" stroke-width="2" opacity=".3"/>';
+  else if (hay && lb >= 400) art = bale(26, 62, 160, 84);
+  else if (hay) art = bale(56, 84, 100, 52);
+  else if (/tote|saco/.test(u) && lb >= 1000) art = `<path d="M44 60h124l8 86a8 8 0 0 1-8 9H44a8 8 0 0 1-8-9z" fill="url(#tp${p.id})"/><path d="M64 60c0-22 12-30 18-30M148 60c0-22-12-30-18-30" stroke="#b8ae92" stroke-width="5" fill="none"/><rect x="72" y="92" width="68" height="34" rx="6" fill="#1f6f3a"/><text x="106" y="114" font-size="15" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter,sans-serif">${num(lb)} lb</text>`;
+  else art = `<path d="M70 44h72l10 22v82a8 8 0 0 1-8 8H68a8 8 0 0 1-8-8V66z" fill="url(#tp${p.id})"/><path d="M60 66h92" stroke="#b8ae92" stroke-width="2"/><rect x="76" y="90" width="60" height="30" rx="6" fill="#1f6f3a"/><text x="106" y="110" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter,sans-serif">${num(lb || 50)} lb</text>`;
+  return `<svg class="thumb" viewBox="0 0 212 170" aria-hidden="true">${g}<rect width="212" height="170" rx="16" fill="${hay ? '#eef4e6' : '#eaf2ec'}"/><ellipse cx="106" cy="152" rx="80" ry="7" fill="#1d3b24" opacity=".1"/>${art}</svg>`;
+}
+function storefront() {
+  const prods = ordered(S.products.filter(p => p.active));
+  const telDigits = String(CONTACT.phone || '').replace(/[^\d+]/g, '');
+  const locs = (CONTACT.locations || []).filter(l => l.name);
+  const retail = p => p.retail_price != null && p.retail_price !== '' ? `<span class="price">${money(p.retail_price)}</span><span class="muted"> per ${esc(punit(p))}</span>` : '<span class="muted">Call for retail pricing</span>';
+  return `<section id="products" class="store">
+      <h2 class="store-title">Our products</h2>
+      ${groupedProducts(prods).map(([key, label, list]) => `<h3 class="grp-title">${catIcon(key)}${esc(label)}</h3>
+        <div class="pgrid">${list.map(p => `<article class="pitem">${thumb(p)}<div class="pitem-body"><h3>${esc(pname(p))}</h3>
+          <p class="muted small">${p.lbs_per_unit ? `About ${num(p.lbs_per_unit)} lb per ${esc(punit(p))}` : ''}${p.units_per_pallet ? ` · ${num(p.units_per_pallet)} per pallet` : ''}</p>
+          <p class="pitem-price">${retail(p)}</p></div></article>`).join('')}</div>`).join('') || '<p class="muted">Products coming soon.</p>'}
+    </section>
+    <section id="contact" class="card contact">
+      <h2>Ready to order? Contact us</h2>
+      <p class="muted">Call or text and we'll get your order loaded. Phone and text orders are at retail prices.</p>
+      <p class="small"><a href="#wholesale" data-mode="signup" class="amb-link" style="font-size:16px">Become an Ambassador</a> to order in the app at Ambassador pricing.</p>
+      <div class="contact-btns">
+        ${telDigits ? `<a class="btn big" href="tel:${esc(telDigits)}">Call ${esc(CONTACT.phone)}</a><a class="btn big light-btn" href="sms:${esc(telDigits)}">Send a text</a>` : ''}
+        ${CONTACT.email ? `<a class="btn big light-btn" href="mailto:${esc(CONTACT.email)}">Email ${esc(CONTACT.email)}</a>` : ''}
+      </div>
+      ${locs.length ? `<div class="locs">${locs.map(l => `<div class="loc"><b>${esc(l.name)}</b>${l.address ? `<span>${esc(l.address)}</span><a href="https://maps.google.com/?q=${encodeURIComponent(l.address)}" target="_blank" rel="noopener">Directions</a>` : ''}${l.hours ? `<span class="muted">${esc(l.hours)}</span>` : ''}</div>`).join('')}</div>` : ''}
+    </section>`;
+}
+
 function viewAuth() {
   const up = S.authMode === 'signup';
   main.innerHTML = `<section class="landing">
-      <div class="landing-text"><h1>Premium alfalfa.<br>Wholesale prices.</h1>
-        <p>Hay and pellets for ranchers and trainers, stocked in St. Hedwig and Stephenville, Texas. Order from your phone in a minute.</p></div>
+      <div class="landing-text"><h1>Alfalfa Depot</h1>
+        <p class="tagline">Premium alfalfa hay &amp; pellets for ranchers, trainers and feed stores, stocked in St. Hedwig and Stephenville, Texas.</p>
+        <div class="btns" style="margin-top:18px"><a class="btn big" href="#contact" data-jump="contact">Contact us</a><a class="btn big light-btn" href="#products" data-jump="products">See products</a></div>
+        <p style="margin-top:14px"><a href="#wholesale" data-mode="signup" class="amb-link">Become an Ambassador →</a> <span class="muted small">for wholesale pricing</span></p></div>
       ${HERO_ART}
     </section>
-    <div class="hero">
-    <div class="card"><h2>What we carry</h2>${catalogHtml(false)}
-      <p class="muted small" style="margin:14px 0 0">Wholesale customers: sign in to see prices, check stock at each location and order online.</p></div>
+    ${storefront()}
+    <div id="wholesale" class="hero wholesale">
+    <div class="card amb"><h2>Become an Ambassador</h2><p>Ambassadors get <b>wholesale pricing</b>, live stock at each location and online ordering from their phone.</p>
+      <ol class="amb-steps"><li>Tap <b>Become an Ambassador</b> and fill in your details.</li><li>We review and approve your account.</li><li>Sign in any time to see wholesale prices and order.</li></ol>
+      <p class="muted small">Already an Ambassador? Just sign in.</p></div>
     <div class="card auth-card">
       <div class="tabs"><button type="button" data-mode="signin" class="${up ? '' : 'on'}">${t('signin')}</button>
-        <button type="button" data-mode="signup" class="${up ? 'on' : ''}">${t('signup')}</button></div>
+        <button type="button" data-mode="signup" class="${up ? 'on' : ''}">${t('become_amb')}</button></div>
       <form id="authForm">
         ${up ? `<p><label for="a_bus">${t('business')}</label><input id="a_bus" required autocomplete="organization"></p>
           <p><label for="a_con">${t('contact')}</label><input id="a_con" required autocomplete="name"></p>
@@ -266,14 +313,16 @@ function viewAuth() {
         <p><label for="a_em">${t('email')}</label><input id="a_em" type="email" required autocomplete="email"></p>
         <p><label for="a_pw">${t('password')}</label><input id="a_pw" type="password" required minlength="8" autocomplete="${up ? 'new-password' : 'current-password'}"></p>
         <div id="authMsg"></div>
-        <button type="submit" style="width:100%">${up ? t('signup') : t('signin')}</button>
+        <button type="submit" class="big wide">${up ? t('become_amb') : t('signin')}</button>
       </form>
       ${up ? '' : `<p class="small"><a href="#" id="forgot">${t('forgot')}</a></p>`}
     </div></div>`;
   const msg = (h, bad) => (document.getElementById('authMsg').innerHTML = `<div class="${bad ? 'err' : 'note'}">${esc(h)}</div>`);
   main.onclick = async e => {
+    const j = e.target.closest('[data-jump]');
+    if (j) { e.preventDefault(); document.getElementById(j.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const m = e.target.closest('[data-mode]');
-    if (m) { S.authMode = m.dataset.mode; viewAuth(); }
+    if (m) { S.authMode = m.dataset.mode; viewAuth(); document.getElementById('wholesale')?.scrollIntoView({ block: 'start' }); }
     if (e.target.id === 'forgot') {
       e.preventDefault();
       const email = document.getElementById('a_em').value.trim();
@@ -293,7 +342,7 @@ function viewAuth() {
           data: { business_name: document.getElementById('a_bus').value.trim(), contact_name: document.getElementById('a_con').value.trim(), phone: document.getElementById('a_ph').value.trim(),
             sms_opt_in: document.getElementById('a_sms').checked, sms_opt_in_at: document.getElementById('a_sms').checked ? new Date().toISOString() : null } } });
         if (error) throw error;
-        if (!data.session) msg('Account created. Check your email to confirm it, then sign in.');
+        if (!data.session) msg('Thanks! Check your email to confirm it, then sign in. We’ll approve your Ambassador account shortly.');
       } else {
         const { error } = await sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -345,7 +394,7 @@ function bindAccount() {
 function f_(id) { return document.getElementById(id); }
 
 VIEWS.welcome = () => {
-  main.innerHTML = `<div class="note"><b>Thanks for signing up!</b> Your account is waiting for approval. Once we approve it you'll see wholesale prices and can place orders here.</div>
+  main.innerHTML = `<div class="note"><b>Thanks for applying to be an Ambassador!</b> We're reviewing your account. Once it's approved you'll see wholesale prices and can place orders right here.</div>
     <div class="grid2">${accountForm()}<div class="card"><h2>Products</h2>${catalogHtml(false)}</div></div>`;
   bindAccount();
 };
@@ -382,7 +431,7 @@ VIEWS.order = async () => {
   if (!fresh(tok)) return;
   const backAllowed = S.settings.allow_backorders !== false;
   const seg = (name, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, lab]) => `<label class="seg-opt"><input type="radio" name="${name}" value="${esc(v)}" ${String(v) === String(cur) ? 'checked' : ''}><span>${esc(lab)}</span></label>`).join('')}</div>`;
-  main.innerHTML = `<div class="page-head"><h1>New order</h1><p class="muted">Wholesale prices for ${esc(S.profile.business_name || S.profile.contact_name || 'your account')}</p></div>
+  main.innerHTML = `<div class="page-head"><h1>New order</h1><p class="muted">Ambassador pricing for ${esc(S.profile.business_name || S.profile.contact_name || 'your account')} — applies to orders placed here in the app.</p></div>
   <form id="of" class="order-layout">
     <div class="order-main">
       <section class="step-sec"><h2 class="sec"><span class="num-badge">1</span>Where are you picking up?</h2>${seg('o_loc', locs.map(l => [l.id, l.name]), S.orderLoc)}</section>
@@ -914,7 +963,7 @@ VIEWS.customers = async () => {
 
 // ---------------------------------------------------------------- admin: setup (products, prices, locations, settings)
 VIEWS.setup = () => {
-  const s = S.settings, hasMx = S.products.some(p => 'mexico_count' in p);
+  const s = S.settings, hasMx = S.products.some(p => 'mexico_count' in p), hasRetail = S.products.some(p => 'retail_price' in p);
   main.innerHTML = `<h1>Setup</h1>
   <form id="st" class="card"><h2>Business settings</h2><div class="row">
     <div><label for="s_name">Business name</label><input id="s_name" value="${esc(s.company_name)}"></div>
@@ -924,13 +973,14 @@ VIEWS.setup = () => {
       <div><label style="display:flex;gap:8px;align-items:center"><input id="s_ti" type="checkbox" ${s.text_invoices !== false ? 'checked' : ''}> Text the invoice to the customer and bookkeeper when an order is marked Completed</label></div></div>` : ''}
     <button type="submit" style="margin-top:12px">Save settings</button></form>
   <div class="card scroll"><h2>Products &amp; wholesale prices</h2><p class="muted small">Use ▲ ▼ to set the order customers see. Leave a price blank to show “Call for price”. Spanish names are what your partners see.${S.hasPallet ? ' Pallet rate is the price per bag when a customer buys a full pallet or more (e.g. 40+ bags) — every bag in that order gets it.' : ''}</p>
-    <table class="stack"><thead><tr><th>Order</th><th>Section</th><th>Name</th><th>Spanish name</th><th>Unit / ES</th><th>lb per unit</th><th>Per pallet</th><th>Price</th>${S.hasPallet ? '<th>Pallet rate (each)</th>' : ''}<th>Active</th>${hasMx ? '<th>Mexico count</th>' : ''}<th></th></tr></thead><tbody>
-    ${groupedProducts(S.products).map(([key, label, all]) => `<tr><td colspan="${(S.hasPallet ? 11 : 10) + (hasMx ? 1 : 0)}" class="grp">${catIcon(key)}${esc(label)}</td></tr>` + all.map((p, i) => `<tr data-pid="${p.id}"><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="light sm" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} up">▲</button><button type="button" class="light sm" data-move="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} down">▼</button></div></td>
+    <table class="stack"><thead><tr><th>Order</th><th>Section</th><th>Name</th><th>Spanish name</th><th>Unit / ES</th><th>lb per unit</th><th>Per pallet</th><th>Price</th>${S.hasPallet ? '<th>Pallet rate (each)</th>' : ''}${hasRetail ? '<th>Retail (public)</th>' : ''}<th>Active</th>${hasMx ? '<th>Mexico count</th>' : ''}<th></th></tr></thead><tbody>
+    ${groupedProducts(S.products).map(([key, label, all]) => `<tr><td colspan="${(S.hasPallet ? 11 : 10) + (hasMx ? 1 : 0) + (hasRetail ? 1 : 0)}" class="grp">${catIcon(key)}${esc(label)}</td></tr>` + all.map((p, i) => `<tr data-pid="${p.id}"><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="light sm" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} up">▲</button><button type="button" class="light sm" data-move="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} down">▼</button></div></td>
       <td><select class="p_cat" aria-label="Section">${CATS.map(([k, en]) => `<option value="${k}" ${k === (p.category || 'hay') ? 'selected' : ''}>${en}</option>`).join('')}</select></td>
       <td><input class="p_name" value="${esc(p.name)}" aria-label="Name"></td><td><input class="p_es" value="${esc(p.name_es)}" aria-label="Spanish name"></td>
       <td><div class="pal"><input class="p_unit" value="${esc(p.unit)}" aria-label="Unit"><input class="p_unit_es" value="${esc(p.unit_es)}" aria-label="Spanish unit"></div></td>
       <td><input class="num p_lbs" type="number" min="0" value="${esc(p.lbs_per_unit)}" aria-label="lb per unit"></td><td><input class="num p_pal" type="number" min="0" value="${esc(p.units_per_pallet ?? '')}" aria-label="Units per pallet"></td>
       <td><input class="num p_price" type="number" min="0" step="0.01" value="${esc(S.prices[p.id] ?? '')}" aria-label="Wholesale price"></td>
+      ${hasRetail ? `<td><input class="num p_retail" type="number" min="0" step="0.01" value="${esc(p.retail_price ?? '')}" aria-label="Retail price shown on the public page"></td>` : ''}
       ${S.hasPallet ? `<td><input class="num p_palprice" type="number" min="0" step="0.01" value="${esc(S.pallet[p.id] ?? '')}" aria-label="Price per unit when buying a pallet or more" ${p.units_per_pallet ? '' : 'disabled title="Set Per pallet first"'}></td>` : ''}
       <td><input type="checkbox" class="p_act" ${p.active ? 'checked' : ''} aria-label="Active"></td>${hasMx ? `<td><input type="checkbox" class="p_mx" ${p.mexico_count !== false ? 'checked' : ''} aria-label="Counted in Mexico"></td>` : ''}<td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="sm" data-saveprod>Save</button><button type="button" class="danger sm" data-delprod>Delete</button></div></td></tr>`).join('')).join('')}
     </tbody></table><div class="btns" style="margin-top:12px">${CATS.map(([k, en]) => `<button type="button" class="light" data-addprod="${k}">Add ${en.toLowerCase()} product</button>`).join('')}</div></div>
@@ -963,7 +1013,7 @@ VIEWS.setup = () => {
     if (e.target.matches('[data-saveprod]')) await busy(e.target, async () => {
       const id = Number(tr.dataset.pid), price = v('.p_price').value;
       await must(sb.from('products').update({ category: v('.p_cat').value, name: v('.p_name').value.trim(), name_es: v('.p_es').value.trim(), unit: v('.p_unit').value.trim(), unit_es: v('.p_unit_es').value.trim(),
-        lbs_per_unit: Number(v('.p_lbs').value) || 0, units_per_pallet: Number(v('.p_pal').value) || null, active: v('.p_act').checked, ...(hasMx ? { mexico_count: v('.p_mx').checked } : {}) }).eq('id', id));
+        lbs_per_unit: Number(v('.p_lbs').value) || 0, units_per_pallet: Number(v('.p_pal').value) || null, active: v('.p_act').checked, ...(hasMx ? { mexico_count: v('.p_mx').checked } : {}), ...(hasRetail ? { retail_price: v('.p_retail').value === '' ? null : Number(v('.p_retail').value) } : {}) }).eq('id', id));
       const priceRow = { product_id: id, wholesale_price: price === '' ? null : Number(price) };
       if (S.hasPallet) { const pp = v('.p_palprice').value; priceRow.pallet_price = pp === '' ? null : Number(pp); }
       await must(sb.from('product_prices').upsert(priceRow));

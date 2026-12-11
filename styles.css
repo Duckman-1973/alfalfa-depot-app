@@ -192,6 +192,38 @@ td.grp{background:#f4f6f1;color:var(--ink);font-weight:700;font-size:15px;paddin
 .hero-art{width:100%;max-width:420px;justify-self:center}
 .auth-card h2{margin-bottom:10px}
 
+/* ---------- public storefront ---------- */
+.btn.big{min-height:56px;font-size:18px;padding:0 26px}
+.light-btn{background:#fff;color:var(--ink);border-color:var(--line-2)}.light-btn:hover{background:#f3f4f0}
+.store{margin:10px 0 28px}
+.store-title{font-size:clamp(26px,4vw,34px);font-weight:800;margin:0 0 4px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.pitem{background:#fff;border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.thumb{width:100%;height:auto;display:block}
+.pitem-body{padding:14px 16px 18px}
+.pitem-body h3{margin:0 0 4px;font-size:18px}
+.pitem-body p{margin:0 0 6px}
+.pitem-price{margin-top:8px!important;font-size:16px}
+.pitem-price .price{font-size:24px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.contact{text-align:center;padding:30px 22px}
+.contact h2{font-size:clamp(24px,4vw,30px)}
+.contact-btns{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:18px 0}
+.locs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:10px;text-align:left}
+.loc{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:14px;background:#f6f7f4}
+.wholesale{scroll-margin-top:80px}
+#wholesaleBtn{min-height:38px}
+
+.landing .tagline{font-size:clamp(18px,2.4vw,22px);color:#3b413c}
+.amb-link{font-weight:700;font-size:18px;text-decoration:none}
+.amb h2{font-size:clamp(24px,4vw,30px)}
+.amb-steps{padding-left:22px;margin:12px 0}.amb-steps li{margin:6px 0}
+
+.auth-card .tabs{display:grid;grid-template-columns:1fr 1fr;width:100%;border-radius:16px}
+.auth-card .tabs button{border-radius:12px;min-height:48px;padding:0 8px;font-size:15px;line-height:1.15}
+
+.brand-words{display:flex;flex-direction:column;line-height:1.1}
+#brandSub{font-size:12px;font-weight:700;color:var(--green);letter-spacing:0;margin-top:2px}
+
 /* ---------- toast ---------- */
 #toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%) translateY(30px);opacity:0;background:var(--ink);color:#fff;padding:14px 20px;border-radius:16px;transition:.25s;max-width:min(92vw,520px);z-index:50;pointer-events:none;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #toast.show{opacity:1;transform:translateX(-50%)}
@@ -205,7 +237,6 @@ body.has-tabs #toast{bottom:calc(96px + var(--safe-b))}
   main{padding-top:18px}
   .hero,.landing{grid-template-columns:1fr}
   .hero-art{max-width:200px;order:-1;margin-bottom:-6px}
-  .auth-card{order:-1}
   .landing{margin-bottom:16px}
   .card{padding:18px;border-radius:16px}
   .head>button,.head>a>button{width:100%}
@@ -217,5 +248,10 @@ body.has-tabs #toast{bottom:calc(96px + var(--safe-b))}
   .stack td.grp{padding-inline-start:12px;border-radius:10px}.stack td.grp::before{content:none}
   .pal input{max-width:80px;flex-basis:80px}
   .seg{grid-template-columns:1fr}
+  .pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .pitem-body{padding:10px 12px 14px}.pitem-body h3{font-size:16px}.pitem-price .price{font-size:20px}
+  .contact-btns .btn{width:100%}
+  .landing .btns .btn{flex:1}
+  #wholesaleBtn{padding:0 12px;font-size:14px;white-space:nowrap}
 }
 @media(max-width:380px){.pc-row{grid-template-columns:1fr;grid-template-areas:"label" "step" "total"}.pc-row .lt{text-align:left}.stepper{width:fit-content}}

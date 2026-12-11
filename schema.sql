@@ -48,6 +48,7 @@ create table if not exists public.products (
   units_per_pallet int,              -- 40 for 50-lb bags; null otherwise
   active           boolean not null default true,
   mexico_count     boolean not null default true,   -- shown on the Mexico (bulk) inventory count
+  retail_price     numeric,                          -- public price on the front page (wholesale stays in product_prices)
   sort             int not null default 0
 );
 

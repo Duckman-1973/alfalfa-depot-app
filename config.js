@@ -10,3 +10,13 @@ export const PAYMENTS = {
   cashapp: '',  // Cash App $cashtag, without the $ (e.g. 'AlfalfaDepot')
   zelle: '',    // email or phone your Zelle is registered to
 };
+
+// Shown on the public front page. Leave blank ('') to hide a line.
+export const CONTACT = {
+  phone: '',   // e.g. '(210) 555-1234' — becomes Call and Text buttons
+  email: '',   // e.g. 'sales@alfalfadepot.com'
+  locations: [
+    { name: 'St. Hedwig, TX', address: '', hours: '' },
+    { name: 'Stephenville, TX', address: '', hours: '' },
+  ],
+};
