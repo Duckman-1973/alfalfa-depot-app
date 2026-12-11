@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102159';
+import * as CFG from './config.js?v=202612102200';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -91,7 +91,7 @@ function linePrice(p, q) {
   if (n && rate != null && q >= n) return { amount: q * Number(rate), unpriced: false };
   return { amount: q * Number(unit || 0), unpriced: q > 0 && unit == null };
 }
-const CATS = [['hay', 'Hay', 'Heno'], ['pellets', 'Pellets', 'Pellet']];
+const CATS = [['pellets', 'Pellets', 'Pellet'], ['hay', 'Hay', 'Heno']];   // display order: pellets first
 const ICONS = {
   hay: '<svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="9" width="26" height="15" rx="2.5" fill="#e8c25a"/><path d="M3 14h26M3 19h26" stroke="#b8902e" stroke-width="1.2"/><path d="M11 9v15M21 9v15" stroke="#6b4f16" stroke-width="2"/></svg>',
   pellets: '<svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 7h16l2 5v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V12z" fill="#7fae5c"/><path d="M6 12h20" stroke="#4d7a35" stroke-width="1.5"/><circle cx="13" cy="19" r="1.6" fill="#2f5a22"/><circle cx="18" cy="17" r="1.6" fill="#2f5a22"/><circle cx="17" cy="22" r="1.6" fill="#2f5a22"/></svg>',
