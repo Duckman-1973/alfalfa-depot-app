@@ -293,12 +293,13 @@ function storefront() {
     <section id="contact" class="card contact">
       <h2>Ready to order? Contact us</h2>
       <p class="muted">Call or text and we'll get your order loaded. Phone and text orders are at retail prices.</p>
-      <p class="small"><a href="#wholesale" data-mode="signup" class="amb-link serif-link">Become an Ambassador</a> to order in the app at Ambassador pricing.</p>
       <div class="contact-btns">
         ${telDigits ? `<a class="btn big" href="tel:${esc(telDigits)}">Call ${esc(CONTACT.phone)}</a><a class="btn big light-btn" href="sms:${esc(telDigits)}">Send a text</a>` : ''}
         ${CONTACT.email ? `<a class="btn big light-btn" href="mailto:${esc(CONTACT.email)}">Email ${esc(CONTACT.email)}</a>` : ''}
       </div>
       ${locs.length ? `<div class="locs">${locs.map(l => `<div class="loc"><b>${esc(l.name)}</b>${l.address ? `<span>${esc(l.address)}</span><a href="https://maps.google.com/?q=${encodeURIComponent(l.address)}" target="_blank" rel="noopener">Directions</a>` : ''}${l.hours ? `<span class="muted">${esc(l.hours)}</span>` : ''}</div>`).join('')}</div>` : ''}
+      <div class="amb-row"><a class="btn big light-btn" href="#wholesale" data-mode="signup">Become an Ambassador</a>
+        <p class="muted small">Get Ambassador pricing when you order in the app.</p></div>
     </section>`;
 }
 
@@ -307,7 +308,7 @@ function viewAuth() {
   main.innerHTML = `<section class="landing">
       <div class="landing-text"><h1 class="logo-h1"><img src="assets/logo.png" alt="Alfalfa Depot — Performance Forage" width="1100" height="412"></h1>
         <p class="tagline">Premium alfalfa hay &amp; pellets for ranchers, trainers and feed stores, stocked in St. Hedwig and Stephenville, Texas.</p>
-        <div class="btns hero-btns"><a class="btn big" href="#contact" data-jump="contact">Contact us</a><a class="btn big light-btn" href="#wholesale" data-mode="signup">Become an Ambassador</a></div></div>
+        <div class="btns hero-btns"><a class="btn big" href="#contact" data-jump="contact">Contact us</a></div></div>
     </section>
     ${storefront()}
     <div id="wholesale" class="hero wholesale">
