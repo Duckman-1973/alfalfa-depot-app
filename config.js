@@ -17,7 +17,7 @@ export const CONTACT = {
   email: 'david@buildmodern.com',
   locations: [
     { name: 'St. Hedwig, TX', address: '15110 New Berlin Rd, St. Hedwig, TX', hours: '' },
-    { name: 'Stephenville, TX', address: '', hours: '' },
+    { name: 'Stephenville, TX', address: '12233 W Lingleville Rd, Stephenville, TX', hours: '' },
   ],
 };
 
