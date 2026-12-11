@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102138';
+import * as CFG from './config.js?v=202612102145';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -291,11 +291,10 @@ function storefront() {
 function viewAuth() {
   const up = S.authMode === 'signup';
   main.innerHTML = `<section class="landing">
-      <div class="landing-text"><h1>Alfalfa Depot</h1>
+      <div class="landing-text"><h1 class="logo-h1"><img src="assets/logo.png" alt="Alfalfa Depot — Performance Forage" width="1100" height="412"></h1>
         <p class="tagline">Premium alfalfa hay &amp; pellets for ranchers, trainers and feed stores, stocked in St. Hedwig and Stephenville, Texas.</p>
         <div class="btns" style="margin-top:18px"><a class="btn big" href="#contact" data-jump="contact">Contact us</a><a class="btn big light-btn" href="#products" data-jump="products">See products</a></div>
         <p style="margin-top:14px"><a href="#wholesale" data-mode="signup" class="amb-link">Become an Ambassador →</a> <span class="muted small">for wholesale pricing</span></p></div>
-      ${HERO_ART}
     </section>
     ${storefront()}
     <div id="wholesale" class="hero wholesale">
