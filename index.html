@@ -6,6 +6,11 @@
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="assets/favicon.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Alfalfa Depot">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Alfalfa Depot | Alfalfa Pellets &amp; Hay in St. Hedwig and Stephenville, TX</title>
   <meta name="description" content="Alfalfa Depot sells alfalfa pellets (5/8&quot; nuggets and 1/4&quot; pellets in 50 lb bags and bulk totes) and alfalfa hay (3x4x8 bales, 2-string bales and bundles) from St. Hedwig and Stephenville, Texas. Retail and Ambassador wholesale pricing. Call (210) 889-4809.">
   <meta name="robots" content="index,follow,max-image-preview:large">
@@ -17,9 +22,11 @@
   <meta property="og:image" content="https://duckman-1973.github.io/alfalfa-depot-app/assets/logo.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="https://duckman-1973.github.io/alfalfa-depot-app/">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap">
-  <link rel="stylesheet" href="styles.css?v=202612102232">
+  <link rel="stylesheet" href="styles.css?v=202612102241">
   <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -296,7 +303,8 @@
     </div>
   </header>
   <main id="main">
-    <div class="seo-static">
+    <div class="splash" aria-hidden="true"><img src="assets/logo.png" alt="" width="1100" height="412"><span class="spinner"></span></div>
+    <div class="seo-static sr">
       <h1>Alfalfa Depot — alfalfa pellets &amp; hay in St. Hedwig and Stephenville, Texas</h1>
       <p>Alfalfa Depot sells alfalfa pellets and alfalfa hay for horses, cattle, deer and exotics, for pickup in St. Hedwig (east of San Antonio) and Stephenville, Texas. Retail customers can call or text to order; approved Ambassadors get Ambassador pricing when they order in the app.</p>
       <h2>Alfalfa pellets</h2>
@@ -316,11 +324,10 @@
       <p>St. Hedwig: 15110 New Berlin Rd, St. Hedwig, TX<br>Stephenville: 12233 W Lingleville Rd, Stephenville, TX<br>Phone / text: <a href="tel:+12108894809">(210) 889-4809</a> · Email: <a href="mailto:david@buildmodern.com">david@buildmodern.com</a></p>
       <h2>Wholesale: become an Ambassador</h2>
       <p>Trainers, ranches and feed stores can apply to become an Alfalfa Depot Ambassador for Ambassador pricing, live stock at each location and ordering from their phone.</p>
-      <p class="muted">Loading…</p>
     </div>
   </main>
   <nav id="tabbar" class="tabbar" aria-label="Sections"></nav>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=202612102232"></script>
+  <script type="module" src="app.js?v=202612102241"></script>
 </body>
 </html>
