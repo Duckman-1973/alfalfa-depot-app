@@ -47,6 +47,7 @@ create table if not exists public.products (
   lbs_per_unit     numeric not null default 0,
   units_per_pallet int,              -- 40 for 50-lb bags; null otherwise
   active           boolean not null default true,
+  mexico_count     boolean not null default true,   -- shown on the Mexico (bulk) inventory count
   sort             int not null default 0
 );
 
@@ -140,6 +141,8 @@ insert into public.products (sku, name, name_es, category, unit, unit_es, lbs_pe
   ('PEL-58-TOTE', 'Alfalfa pellets 5/8" – 2,000 lb tote', 'Pellet de alfalfa 5/8" – super saco 2,000 lb', 'pellets', 'tote', 'super saco', 2000, null, 5),
   ('PEL-14-TOTE', 'Alfalfa pellets 1/4" – 2,000 lb tote', 'Pellet de alfalfa 1/4" – super saco 2,000 lb', 'pellets', 'tote', 'super saco', 2000, null, 6)
 on conflict (sku) do nothing;
+
+update public.products set mexico_count = false where sku = 'HAY-2STRING';   -- single bales are Texas-only
 
 insert into public.product_prices (product_id, wholesale_price)
   select id, null from public.products on conflict do nothing;

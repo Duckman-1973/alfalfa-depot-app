@@ -29,6 +29,7 @@ const T = {
     none_yet: 'Nothing yet.', loading: 'Loading…', retry: 'Could not load data', new_qty: 'New qty',
     st_planned: 'Planned', st_loading: 'Loading', st_in_transit: 'On the road', st_delivered: 'Delivered', st_cancelled: 'Cancelled',
     st_new: 'New', st_confirmed: 'Confirmed', st_ready: 'Ready', st_completed: 'Completed',
+    mx_bulk: 'Mexico is counted in bulk: pallets for bagged pellets, bundles and big bales.',
     r_count: 'Count', r_order: 'Order', r_order_cancel: 'Order cancelled', r_truck_out: 'Truck left', r_truck_in: 'Truck arrived', r_truck_return: 'Truck cancelled',
   },
   es: {
@@ -47,6 +48,7 @@ const T = {
     none_yet: 'Nada todavía.', loading: 'Cargando…', retry: 'No se pudieron cargar los datos', new_qty: 'Nueva cant.',
     st_planned: 'Programado', st_loading: 'Cargando', st_in_transit: 'En camino', st_delivered: 'Entregado', st_cancelled: 'Cancelado',
     st_new: 'Nuevo', st_confirmed: 'Confirmado', st_ready: 'Listo', st_completed: 'Completado',
+    mx_bulk: 'México se cuenta a granel: tarimas para el pellet en saco, paquetes y pacas grandes.',
     r_count: 'Conteo', r_order: 'Pedido', r_order_cancel: 'Pedido cancelado', r_truck_out: 'Salió camión', r_truck_in: 'Llegó camión', r_truck_return: 'Camión cancelado',
   },
 };
@@ -584,17 +586,19 @@ VIEWS.count = async () => {
   ]);
   if (!fresh(tok)) return;
   const by = {}; inv.forEach(r => (by[r.product_id] = r));
-  const prods = ordered(S.products.filter(p => p.active));
+  // Mexico is bulk only: bagged products are counted in whole pallets, and products switched off for Mexico are hidden.
+  const isMx = S.locations.find(l => l.id === S.countLoc)?.kind === 'mexico';
+  const prods = ordered(S.products.filter(p => p.active && !(isMx && p.mexico_count === false)));
   main.innerHTML = `<div class="head"><h1>${t('count_title')}</h1>
       <div style="min-width:220px"><label for="c_loc">${t('location')}</label><select id="c_loc">${locs.map(l => `<option value="${l.id}" ${l.id === S.countLoc ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
-    <p class="muted">${t('count_help')}</p>
+    <p class="muted">${t('count_help')}${isMx ? ' ' + esc(t('mx_bulk')) : ''}</p>
     <form id="cf" class="card scroll"><table class="stack"><thead><tr><th>${t('product')}</th><th class="n">${t('current')}</th><th>${t('newcount')}</th></tr></thead><tbody>
     ${prods.map(p => { const r = by[p.id]; return `<tr data-pid="${p.id}" data-cur="${Number(r?.qty || 0)}">
       <td><b>${esc(pname(p))}</b>${p.units_per_pallet ? `<div class="muted small">${esc(t('per_pallet', { n: p.units_per_pallet + ' ' + punit(p) }))}</div>` : ''}</td>
-      <td class="n"><span class="${Number(r?.qty) < 0 ? 'neg' : ''}">${qtyText(p, Number(r?.qty || 0))}</span><div class="muted small">${r ? `${t('updated')} ${stamp(r.updated_at)}` : ''}</div></td>
+      <td class="n"><span class="${Number(r?.qty) < 0 ? 'neg' : ''}">${isMx && p.units_per_pallet ? `${num(Number(r?.qty || 0) / p.units_per_pallet)} ${esc(t('pallets'))}` : qtyText(p, Number(r?.qty || 0))}</span><div class="muted small">${r ? `${t('updated')} ${stamp(r.updated_at)}` : ''}</div></td>
       <td>${p.units_per_pallet
-        ? `<div class="pal"><input class="num cp" type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(t('pallets'))}"><span class="small">${esc(t('pallets'))} +</span>
-           <input class="num cl" type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(t('loose'))}"><span class="small">${esc(t('loose'))}</span></div><div class="small muted tot"></div>`
+        ? `<div class="pal"><input class="num cp" type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(t('pallets'))}"><span class="small">${esc(t('pallets'))}${isMx ? '' : ' +'}</span>
+           ${isMx ? '' : `<input class="num cl" type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(t('loose'))}"><span class="small">${esc(t('loose'))}</span>`}</div><div class="small muted tot"></div>`
         : `<div class="pal"><input class="num cn" type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(t('newcount'))}"><span class="small">${esc(punit(p))}</span></div>`}</td></tr>`; }).join('')}
     </tbody></table>
     <p><label for="c_note">${t('note')}</label><input id="c_note" maxlength="300"></p>
@@ -604,12 +608,12 @@ VIEWS.count = async () => {
   const newQty = tr => {
     const p = prod(tr.dataset.pid);
     if (p.units_per_pallet) {
-      const a = tr.querySelector('.cp').value, b = tr.querySelector('.cl').value;
+      const a = tr.querySelector('.cp').value, b = tr.querySelector('.cl')?.value ?? '';
       return a === '' && b === '' ? null : (Number(a) || 0) * p.units_per_pallet + (Number(b) || 0);
     }
     const v = tr.querySelector('.cn').value; return v === '' ? null : Number(v);
   };
-  main.oninput = e => { const tr = e.target.closest('tr[data-pid]'); const out = tr?.querySelector('.tot'); if (out) { const q = newQty(tr); out.textContent = q == null ? '' : `= ${num(q)} ${punit(prod(tr.dataset.pid))}`; } };
+  main.oninput = e => { const tr = e.target.closest('tr[data-pid]'); const out = tr?.querySelector('.tot'); if (out) { const q = newQty(tr); out.textContent = q == null ? '' : `= ${num(q)} ${punit(prod(tr.dataset.pid))}${q === 1 ? '' : 's'}`; } };
   main.onchange = e => { if (e.target.id === 'c_loc') { S.countLoc = Number(e.target.value); VIEWS.count(); } };
   main.onsubmit = async e => {
     e.preventDefault();
@@ -837,7 +841,7 @@ VIEWS.customers = async () => {
 
 // ---------------------------------------------------------------- admin: setup (products, prices, locations, settings)
 VIEWS.setup = () => {
-  const s = S.settings;
+  const s = S.settings, hasMx = S.products.some(p => 'mexico_count' in p);
   main.innerHTML = `<h1>Setup</h1>
   <form id="st" class="card"><h2>Business settings</h2><div class="row">
     <div><label for="s_name">Business name</label><input id="s_name" value="${esc(s.company_name)}"></div>
@@ -847,15 +851,15 @@ VIEWS.setup = () => {
       <div><label style="display:flex;gap:8px;align-items:center"><input id="s_ti" type="checkbox" ${s.text_invoices !== false ? 'checked' : ''}> Text the invoice to the customer and bookkeeper when an order is marked Completed</label></div></div>` : ''}
     <button type="submit" style="margin-top:12px">Save settings</button></form>
   <div class="card scroll"><h2>Products &amp; wholesale prices</h2><p class="muted small">Use ▲ ▼ to set the order customers see. Leave a price blank to show “Call for price”. Spanish names are what your partners see.${S.hasPallet ? ' Pallet rate is the price per bag when a customer buys a full pallet or more (e.g. 40+ bags) — every bag in that order gets it.' : ''}</p>
-    <table class="stack"><thead><tr><th>Order</th><th>Section</th><th>Name</th><th>Spanish name</th><th>Unit / ES</th><th>lb per unit</th><th>Per pallet</th><th>Price</th>${S.hasPallet ? '<th>Pallet rate (each)</th>' : ''}<th>Active</th><th></th></tr></thead><tbody>
-    ${groupedProducts(S.products).map(([key, label, all]) => `<tr><td colspan="${S.hasPallet ? 11 : 10}" class="grp">${esc(label)}</td></tr>` + all.map((p, i) => `<tr data-pid="${p.id}"><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="light sm" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} up">▲</button><button type="button" class="light sm" data-move="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} down">▼</button></div></td>
+    <table class="stack"><thead><tr><th>Order</th><th>Section</th><th>Name</th><th>Spanish name</th><th>Unit / ES</th><th>lb per unit</th><th>Per pallet</th><th>Price</th>${S.hasPallet ? '<th>Pallet rate (each)</th>' : ''}<th>Active</th>${hasMx ? '<th>Mexico count</th>' : ''}<th></th></tr></thead><tbody>
+    ${groupedProducts(S.products).map(([key, label, all]) => `<tr><td colspan="${(S.hasPallet ? 11 : 10) + (hasMx ? 1 : 0)}" class="grp">${esc(label)}</td></tr>` + all.map((p, i) => `<tr data-pid="${p.id}"><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="light sm" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} up">▲</button><button type="button" class="light sm" data-move="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(p.name)} down">▼</button></div></td>
       <td><select class="p_cat" aria-label="Section">${CATS.map(([k, en]) => `<option value="${k}" ${k === (p.category || 'hay') ? 'selected' : ''}>${en}</option>`).join('')}</select></td>
       <td><input class="p_name" value="${esc(p.name)}" aria-label="Name"></td><td><input class="p_es" value="${esc(p.name_es)}" aria-label="Spanish name"></td>
       <td><div class="pal"><input class="p_unit" value="${esc(p.unit)}" aria-label="Unit"><input class="p_unit_es" value="${esc(p.unit_es)}" aria-label="Spanish unit"></div></td>
       <td><input class="num p_lbs" type="number" min="0" value="${esc(p.lbs_per_unit)}" aria-label="lb per unit"></td><td><input class="num p_pal" type="number" min="0" value="${esc(p.units_per_pallet ?? '')}" aria-label="Units per pallet"></td>
       <td><input class="num p_price" type="number" min="0" step="0.01" value="${esc(S.prices[p.id] ?? '')}" aria-label="Wholesale price"></td>
       ${S.hasPallet ? `<td><input class="num p_palprice" type="number" min="0" step="0.01" value="${esc(S.pallet[p.id] ?? '')}" aria-label="Price per unit when buying a pallet or more" ${p.units_per_pallet ? '' : 'disabled title="Set Per pallet first"'}></td>` : ''}
-      <td><input type="checkbox" class="p_act" ${p.active ? 'checked' : ''} aria-label="Active"></td><td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="sm" data-saveprod>Save</button><button type="button" class="danger sm" data-delprod>Delete</button></div></td></tr>`).join('')).join('')}
+      <td><input type="checkbox" class="p_act" ${p.active ? 'checked' : ''} aria-label="Active"></td>${hasMx ? `<td><input type="checkbox" class="p_mx" ${p.mexico_count !== false ? 'checked' : ''} aria-label="Counted in Mexico"></td>` : ''}<td><div class="btns" style="flex-wrap:nowrap"><button type="button" class="sm" data-saveprod>Save</button><button type="button" class="danger sm" data-delprod>Delete</button></div></td></tr>`).join('')).join('')}
     </tbody></table><div class="btns" style="margin-top:12px">${CATS.map(([k, en]) => `<button type="button" class="light" data-addprod="${k}">Add ${en.toLowerCase()} product</button>`).join('')}</div></div>
   <div class="card scroll"><h2>Locations</h2><p class="muted small">“Mexico” locations are where partners enter counts. Customers can order from locations with “Customers order here” checked.</p>
     <table class="stack"><thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Customers order here</th><th>Active</th><th></th></tr></thead><tbody>
@@ -886,7 +890,7 @@ VIEWS.setup = () => {
     if (e.target.matches('[data-saveprod]')) await busy(e.target, async () => {
       const id = Number(tr.dataset.pid), price = v('.p_price').value;
       await must(sb.from('products').update({ category: v('.p_cat').value, name: v('.p_name').value.trim(), name_es: v('.p_es').value.trim(), unit: v('.p_unit').value.trim(), unit_es: v('.p_unit_es').value.trim(),
-        lbs_per_unit: Number(v('.p_lbs').value) || 0, units_per_pallet: Number(v('.p_pal').value) || null, active: v('.p_act').checked }).eq('id', id));
+        lbs_per_unit: Number(v('.p_lbs').value) || 0, units_per_pallet: Number(v('.p_pal').value) || null, active: v('.p_act').checked, ...(hasMx ? { mexico_count: v('.p_mx').checked } : {}) }).eq('id', id));
       const priceRow = { product_id: id, wholesale_price: price === '' ? null : Number(price) };
       if (S.hasPallet) { const pp = v('.p_palprice').value; priceRow.pallet_price = pp === '' ? null : Number(pp); }
       await must(sb.from('product_prices').upsert(priceRow));
