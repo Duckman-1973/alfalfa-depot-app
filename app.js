@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102201';
+import * as CFG from './config.js?v=202612102204';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -307,8 +307,7 @@ function viewAuth() {
   main.innerHTML = `<section class="landing">
       <div class="landing-text"><h1 class="logo-h1"><img src="assets/logo.png" alt="Alfalfa Depot — Performance Forage" width="1100" height="412"></h1>
         <p class="tagline">Premium alfalfa hay &amp; pellets for ranchers, trainers and feed stores, stocked in St. Hedwig and Stephenville, Texas.</p>
-        <div class="btns" style="margin-top:18px"><a class="btn big" href="#contact" data-jump="contact">Contact us</a><a class="btn big light-btn" href="#products" data-jump="products">See products</a></div>
-        <a href="#wholesale" data-mode="signup" class="amb-cta"><svg class="sprig" viewBox="0 0 40 48" aria-hidden="true"><path d="M20 46C19 34 21 22 27 10" stroke="#9ccf86" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M21 33c-6-1-10-5-11-10 6 0 10 4 11 10zM23 24c5-2 9-6 9-11-5 1-9 5-9 11z" fill="#7fc06a"/><g fill="#b392ee"><ellipse cx="27" cy="7" rx="3" ry="5" transform="rotate(20 27 7)"/><ellipse cx="32" cy="11" rx="2.6" ry="4.4" transform="rotate(50 32 11)"/><ellipse cx="22.5" cy="9" rx="2.6" ry="4.4" transform="rotate(-15 22.5 9)"/></g></svg><span class="amb-cta-text"><span class="amb-cta-title">Become an Ambassador</span><span class="amb-cta-sub">Unlock Ambassador pricing &amp; order from your phone</span></span><span class="amb-cta-arrow" aria-hidden="true">→</span></a></div>
+        <div class="btns hero-btns"><a class="btn big" href="#contact" data-jump="contact">Contact us</a><a class="btn big light-btn" href="#wholesale" data-mode="signup">Become an Ambassador</a></div></div>
     </section>
     ${storefront()}
     <div id="wholesale" class="hero wholesale">

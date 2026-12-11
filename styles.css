@@ -251,6 +251,9 @@ td.grp{background:#f4f6f1;color:var(--ink);font-weight:700;font-size:15px;paddin
 .amb-cta:hover .amb-cta-arrow{transform:translateX(3px)}
 @media (prefers-reduced-motion:reduce){.amb-cta,.amb-cta-arrow{transition:none}}
 
+.hero-btns{margin-top:20px;justify-content:center}
+@media(max-width:760px){.hero-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hero-btns .btn{width:100%;padding:0 8px;font-size:15px;min-height:52px;white-space:nowrap}}
+
 /* ---------- toast ---------- */
 #toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%) translateY(30px);opacity:0;background:var(--ink);color:#fff;padding:14px 20px;border-radius:16px;transition:.25s;max-width:min(92vw,520px);z-index:50;pointer-events:none;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #toast.show{opacity:1;transform:translateX(-50%)}
