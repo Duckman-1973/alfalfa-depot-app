@@ -1,0 +1,22 @@
+# Alfalfa Depot
+
+> Alfalfa Depot ("Performance Forage") sells alfalfa pellets and alfalfa hay from two Texas locations: St. Hedwig (east of San Antonio) and Stephenville. Retail by phone or text; wholesale "Ambassador" pricing for approved accounts that order in the app.
+
+## Contact
+- Phone / text: (210) 889-4809
+- Email: david@buildmodern.com
+- St. Hedwig: 15110 New Berlin Rd, St. Hedwig, TX
+- Stephenville: 12233 W Lingleville Rd, Stephenville, TX
+- Website: https://duckman-1973.github.io/alfalfa-depot-app/
+
+## Products and retail prices
+- .625 Equine Performance Nugget, 5/8" alfalfa pellets, 50 lb bag (40 per pallet): $19.00
+- .250 Equine, 1/4" alfalfa pellets, 50 lb bag (40 per pallet): $19.00
+- 5/8" alfalfa nuggets or 1/4" alfalfa pellets, 2,000 lb bulk tote: $620.00
+- Alfalfa nuggets, 1,540 lb bulk tote: $477.40
+- 2-string alfalfa bale: $18.00
+- 2-string bundle (21 bales): $325.00
+- 3x4x8 big alfalfa bale: call for pricing
+
+## Wholesale
+Trainers, ranches and feed stores can apply to become an Ambassador on the website. Approved Ambassadors see Ambassador pricing and order from their phone for pickup or delivery.

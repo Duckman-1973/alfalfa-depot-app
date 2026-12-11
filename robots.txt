@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://duckman-1973.github.io/alfalfa-depot-app/sitemap.xml

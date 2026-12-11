@@ -257,6 +257,9 @@ td.grp{background:#f4f6f1;color:var(--ink);font-weight:700;font-size:15px;paddin
 .amb-row p{margin:8px 0 0}
 @media(max-width:760px){.amb-row .btn{width:100%}}
 
+.seo-static{max-width:760px;margin:0 auto;padding:8px 0}
+.seo-static h1{font-size:28px}.seo-static h2{font-size:19px;margin-top:20px}
+
 /* ---------- toast ---------- */
 #toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%) translateY(30px);opacity:0;background:var(--ink);color:#fff;padding:14px 20px;border-radius:16px;transition:.25s;max-width:min(92vw,520px);z-index:50;pointer-events:none;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #toast.show{opacity:1;transform:translateX(-50%)}
