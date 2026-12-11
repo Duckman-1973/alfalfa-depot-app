@@ -33,4 +33,5 @@ export const PRODUCT_PHOTOS = {
 // Retail column in Setup is switched on; a price typed in Setup wins over these.
 export const RETAIL_PRICES = {
   'PEL-58-BAG': 22,   // .625 Equine — 50 lb bag
+  'PEL-14-BAG': 22,   // .250 Equine — 50 lb bag
 };
