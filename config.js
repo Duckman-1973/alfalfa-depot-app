@@ -40,3 +40,7 @@ export const RETAIL_PRICES = {
 };
 // Other pellet totes (e.g. the 1,540 lb tote) are priced at the same rate per pound: $620 / 2,000 lb = $0.31/lb.
 export const RETAIL_TOTE_PER_LB = 0.31;
+// Retail by words in the product name or unit, for products added in Setup (their codes vary).
+export const RETAIL_BY_NAME = [
+  { match: 'bundle', price: 325 },   // 2-string bundle of 21 bales (~$15.50 a bale)
+];

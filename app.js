@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102211';
+import * as CFG from './config.js?v=202612102213';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -8,6 +8,9 @@ const RETAIL = CFG.RETAIL_PRICES || {};
 const retailOf = p => {
   if (p?.retail_price != null && p.retail_price !== '') return Number(p.retail_price);
   if (RETAIL[p?.sku] != null) return Number(RETAIL[p.sku]);
+  const text = `${p?.name || ''} ${p?.unit || ''}`.toLowerCase();
+  const rule = (CFG.RETAIL_BY_NAME || []).find(r => r && r.match && text.includes(String(r.match).toLowerCase()));
+  if (rule && Number(rule.price) > 0) return Number(rule.price);
   const rate = Number(CFG.RETAIL_TOTE_PER_LB) || 0, lb = Number(p?.lbs_per_unit) || 0;
   if (rate && lb && (p.category || '') === 'pellets' && /tote|super saco/i.test(`${p.unit} ${p.name}`)) return Math.round(rate * lb * 100) / 100;
   return null;
