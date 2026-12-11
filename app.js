@@ -4,7 +4,16 @@ const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
 const PHOTOS = CFG.PRODUCT_PHOTOS || {};
-const photoOf = p => { const u = PHOTOS[p?.sku]; return u && /^assets\/[\w\/.-]+$/.test(u) ? u : null; };
+// Photo by product code first; otherwise pick by name for pellets ("1/4" → pellet photo, "5/8"/"nugget" → nugget photos).
+const photoOf = p => {
+  let u = PHOTOS[p?.sku];
+  if (!u && (p?.category || '') === 'pellets') {
+    const n = String(p.name || '').toLowerCase(), bag = /bag|saco/.test(String(p.unit || '').toLowerCase()) && !/tote/.test(n);
+    if (/1\/4|quarter/.test(n)) u = 'assets/products/pellets-14-hand.jpg';
+    else if (/5\/8|nugget|\.625/.test(n)) u = bag ? 'assets/products/nugget-58-bag.jpg' : 'assets/products/nuggets-58-hand.jpg';
+  }
+  return u && /^assets\/[\w\/.-]+$/.test(u) ? u : null;
+};
 
 const notConfigured = SUPABASE_URL.includes('YOUR-PROJECT');
 const sb = notConfigured ? null : createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
