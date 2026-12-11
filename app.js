@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612102222';
+import * as CFG from './config.js?v=202612102223';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -307,7 +307,7 @@ function storefront() {
         ${CONTACT.email ? `<a class="btn big light-btn" href="mailto:${esc(CONTACT.email)}">Email ${esc(CONTACT.email)}</a>` : ''}
       </div>
       ${locs.length ? `<div class="locs">${locs.map(l => `<div class="loc"><b>${esc(l.name)}</b>${l.address ? `<span>${esc(l.address)}</span><a href="https://maps.google.com/?q=${encodeURIComponent(l.address)}" target="_blank" rel="noopener">Directions</a>` : ''}${l.hours ? `<span class="muted">${esc(l.hours)}</span>` : ''}</div>`).join('')}</div>` : ''}
-      <div class="amb-row"><a class="btn big light-btn" href="#wholesale" data-mode="signup">Become an Ambassador</a>
+      <div class="amb-row"><a class="btn big" href="#wholesale" data-mode="signup">Become an Ambassador</a>
         <p class="muted small">Get Ambassador pricing when you order in the app.</p></div>
     </section>`;
 }
