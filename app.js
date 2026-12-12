@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612112022';
+import * as CFG from './config.js?v=202612112040';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -192,10 +192,22 @@ async function loadCommon() {
   document.title = S.settings.company_name || 'Alfalfa Wholesale';
 }
 
+async function countPending() {
+  try {
+    const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'customer').eq('approved', false);
+    const was = S.pendingSignups; S.pendingSignups = count || 0;
+    if (S.route === 'orders' && was !== S.pendingSignups) render(); else renderTop();
+  } catch {}
+}
 function watchOrders() {
   if (S.channel) { sb.removeChannel(S.channel); S.channel = null; }
   if (!isAdmin()) return;
+  countPending();
   S.channel = sb.channel('new-orders')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profiles' }, payload => {
+      toast(`New Ambassador sign-up: ${payload.new.business_name || payload.new.contact_name || payload.new.email || ''} — see Customers`);
+      countPending();
+    })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, payload => {
       S.newOrders++; toast(`New order #${payload.new.id}`);
       if (S.route === 'orders') render(); else renderTop();
@@ -239,10 +251,10 @@ function renderTop() {
   document.getElementById('whoName').textContent = S.profile ? (S.profile.business_name || S.profile.contact_name || S.profile.email || '') : '';
   const routes = routesFor();
   const label = r => r === 'order' && isAdmin() ? 'Test order' : t('nav_' + r);
-  document.getElementById('tabbar').innerHTML = routes.length > 1 ? routes.map(r => `<a href="#${r}" class="${r === S.route ? 'on' : ''}">${TAB_ICONS[r] || ''}<span>${esc(label(r))}</span>${r === 'orders' && S.newOrders ? `<i class="dot"></i>` : ''}</a>`).join('') : '';
+  document.getElementById('tabbar').innerHTML = routes.length > 1 ? routes.map(r => `<a href="#${r}" class="${r === S.route ? 'on' : ''}">${TAB_ICONS[r] || ''}<span>${esc(label(r))}</span>${(r === 'orders' && S.newOrders) || (r === 'customers' && S.pendingSignups) ? `<i class="dot"></i>` : ''}</a>`).join('') : '';
   document.body.classList.toggle('has-tabs', routes.length > 1);
   document.getElementById('nav').innerHTML = routes.map(r =>
-    `<a href="#${r}" class="${r === S.route ? 'on' : ''}">${esc(r === 'order' && isAdmin() ? 'Test order' : t('nav_' + r))}${r === 'orders' && S.newOrders ? ` <span class="badge b-new">${S.newOrders}</span>` : ''}</a>`).join('');
+    `<a href="#${r}" class="${r === S.route ? 'on' : ''}">${esc(r === 'order' && isAdmin() ? 'Test order' : t('nav_' + r))}${r === 'orders' && S.newOrders ? ` <span class="badge b-new">${S.newOrders}</span>` : ''}${r === 'customers' && S.pendingSignups ? ` <span class="badge b-new">${S.pendingSignups}</span>` : ''}</a>`).join('');
 }
 function render() {
   S.tok++; main.onclick = main.oninput = main.onchange = main.onsubmit = null;
@@ -835,6 +847,7 @@ VIEWS.orders = async () => {
       <div class="stat"><b>${money(open.reduce((a, o) => a + Number(o.total), 0))}</b>open order value</div></div>
     <div class="card scroll"><h3>What open orders need, by location</h3>${usedProds.length ? `<table class="stack"><thead><tr><th>Product</th>${wh.map(l => `<th class="n">${esc(l.name)}</th>`).join('')}</tr></thead><tbody>
       ${usedProds.map(p => `<tr><td>${esc(p.name)}</td>${wh.map(l => `<td class="n">${sums[p.id + ':' + l.id] ? qtyText(p, sums[p.id + ':' + l.id]) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="muted">No open orders.</p>`}</div>
+    ${S.pendingSignups ? `<a class="note" style="display:block;margin-bottom:14px" href="#customers"><b>${S.pendingSignups}</b> new Ambassador sign-up${S.pendingSignups > 1 ? 's' : ''} waiting for approval — tap to review in Customers.</a>` : ''}
     ${retailHtml}
     <div class="row" style="margin-bottom:14px"><div class="tabs" style="flex:3 1 380px;margin:0">${Object.entries(filters).map(([k, [lab]]) => `<button type="button" data-f="${k}" class="${k === S.ordFilter ? 'on' : ''}">${lab}</button>`).join('')}</div>
       <div><label for="flt_loc">Location</label><select id="flt_loc"><option value="">All locations</option>${wh.map(l => `<option value="${l.id}" ${String(l.id) === String(S.ordLoc) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
@@ -1165,7 +1178,7 @@ VIEWS.customers = async () => {
     const tr = e.target.closest('tr');
     await busy(e.target, async () => {
       await must(sb.from('profiles').update({ role: tr.querySelector('.rl').value, approved: tr.querySelector('.ap').checked }).eq('id', tr.dataset.uid));
-      toast(t('saved'));
+      toast(t('saved')); countPending();
     });
   };
   labelStacks();
