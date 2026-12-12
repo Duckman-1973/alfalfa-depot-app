@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612112040';
+import * as CFG from './config.js?v=202612112042';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -251,7 +251,7 @@ function renderTop() {
   document.getElementById('whoName').textContent = S.profile ? (S.profile.business_name || S.profile.contact_name || S.profile.email || '') : '';
   const routes = routesFor();
   const label = r => r === 'order' && isAdmin() ? 'Test order' : t('nav_' + r);
-  document.getElementById('tabbar').innerHTML = routes.length > 1 ? routes.map(r => `<a href="#${r}" class="${r === S.route ? 'on' : ''}">${TAB_ICONS[r] || ''}<span>${esc(label(r))}</span>${(r === 'orders' && S.newOrders) || (r === 'customers' && S.pendingSignups) ? `<i class="dot"></i>` : ''}</a>`).join('') : '';
+  document.getElementById('tabbar').innerHTML = routes.length > 1 ? routes.map(r => `<a href="#${r}" class="${r === S.route ? 'on' : ''}">${TAB_ICONS[r] || ''}<span>${esc(label(r))}</span>${r === 'orders' && S.newOrders ? `<i class="dot"></i>` : ''}${r === 'customers' && S.pendingSignups ? `<i class="num" aria-label="${S.pendingSignups} waiting for approval">${S.pendingSignups > 99 ? '99+' : S.pendingSignups}</i>` : ''}</a>`).join('') : '';
   document.body.classList.toggle('has-tabs', routes.length > 1);
   document.getElementById('nav').innerHTML = routes.map(r =>
     `<a href="#${r}" class="${r === S.route ? 'on' : ''}">${esc(r === 'order' && isAdmin() ? 'Test order' : t('nav_' + r))}${r === 'orders' && S.newOrders ? ` <span class="badge b-new">${S.newOrders}</span>` : ''}${r === 'customers' && S.pendingSignups ? ` <span class="badge b-new">${S.pendingSignups}</span>` : ''}</a>`).join('');
