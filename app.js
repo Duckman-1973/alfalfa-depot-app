@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612111935';
+import * as CFG from './config.js?v=202612111950';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -198,6 +198,10 @@ function watchOrders() {
   S.channel = sb.channel('new-orders')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, payload => {
       S.newOrders++; toast(`New order #${payload.new.id}`);
+      if (S.route === 'orders') render(); else renderTop();
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'retail_requests' }, payload => {
+      S.newOrders++; toast(`New retail order from ${payload.new.name || 'a customer'}`);
       if (S.route === 'orders') render(); else renderTop();
     }).subscribe();
 }
@@ -457,6 +461,12 @@ function viewAuth() {
         `Pick up at: ${info.loc}`, info.when ? `When: ${info.when}` : '', `Name: ${info.name}`, `Phone: ${info.phone}`, `Email: ${info.email}`, info.notes ? `Notes: ${info.notes}` : ''].filter(Boolean).join('\n');
       const to = String(CONTACT.phone || '').replace(/[^\d+]/g, '');
       if (!to) return toast('Text ordering is not set up yet — please call us.', true);
+      // Also save it to the admin's Orders screen (retail prices only). Never block the text if this fails.
+      try {
+        await Promise.race([sb.rpc('submit_retail_request', { p_name: info.name, p_phone: info.phone, p_email: info.email, p_location: info.loc,
+          p_date: info.date || null, p_part: info.part || '', p_notes: info.notes || '', p_items: lines.map(l => ({ product_id: l.p.id, qty: l.q })) }),
+          new Promise(r => setTimeout(r, 4000))]);
+      } catch {}
       location.href = `sms:${to.length === 10 ? '+1' + to : to}?&body=${encodeURIComponent(body)}`;
       return;
     }
@@ -791,8 +801,26 @@ VIEWS.my = async () => {
 VIEWS.orders = async () => {
   const tok = S.tok;
   main.innerHTML = `<p class="muted">${t('loading')}</p>`;
-  const rows = await must(sb.from('orders').select('*, customer:profiles(business_name,contact_name,phone,email,address), order_items(*)').order('created_at', { ascending: false }).limit(400));
+  const [rows, rreq] = await Promise.all([
+    must(sb.from('orders').select('*, customer:profiles(business_name,contact_name,phone,email,address), order_items(*)').order('created_at', { ascending: false }).limit(400)),
+    (async () => { const r = await sb.from('retail_requests').select('*').order('created_at', { ascending: false }).limit(200); return r.error ? [] : r.data || []; })()]);
   if (!fresh(tok)) return;
+  const rOpen = rreq.filter(r => r.status === 'new');
+  const rShow = S.showRetailDone ? rreq.filter(r => r.status !== 'new').slice(0, 30) : [];
+  const rCard = r => {
+    const tel = String(r.phone || '').replace(/[^\d+]/g, '');
+    const when = [r.pickup_date ? new Date(r.pickup_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '', r.pickup_part].filter(Boolean).join(', ');
+    return `<div class="card order rr ${r.status}"><div class="head"><div><b>Retail · ${esc(r.name)}</b> <span class="badge ${r.status === 'new' ? 'b-new' : ''}">${r.status === 'new' ? 'New' : r.status === 'done' ? 'Done' : 'Cancelled'}</span>
+        <div class="muted small">${esc(r.location)}${when ? ' · pick up ' + esc(when) : ''} · sent ${day(r.created_at)}</div></div><span class="total">${money(r.total)}</span></div>
+      <ul class="items">${(r.items || []).map(i => { const p = prod(i.product_id); return `<li><span>${p ? qtyText(p, i.qty) : esc(String(i.qty))} — ${esc(i.name || p?.name || 'Product')}</span><span>${i.price != null ? money(i.qty * i.price) : 'price by text'}</span></li>`; }).join('')}</ul>
+      ${r.notes ? `<p class="small"><b>Notes:</b> ${esc(r.notes)}</p>` : ''}
+      <p class="small muted">${esc(r.phone)}${r.email ? ' · ' + esc(r.email) : ''} · Retail prices, pay at pickup</p>
+      <div class="btns">${tel ? `<a class="btn light sm" href="tel:${esc(tel)}">Call</a><a class="btn light sm" href="sms:${esc(tel)}">Text</a>` : ''}
+        ${r.status === 'new' ? `<button type="button" class="sm" data-rr="${r.id}" data-st="done">Mark done</button><button type="button" class="light sm" data-rr="${r.id}" data-st="cancelled">Cancel</button>` : `<button type="button" class="light sm" data-rr="${r.id}" data-st="new">Reopen</button>`}</div></div>`;
+  };
+  const retailHtml = `<div class="head" style="margin-top:6px"><h2>Retail orders (storefront)</h2><button type="button" class="light sm" id="rrToggle">${S.showRetailDone ? 'Hide finished' : 'Show finished'}</button></div>
+    ${rOpen.length ? rOpen.map(rCard).join('') : '<div class="card muted">No new retail orders.</div>'}${rShow.map(rCard).join('')}
+    <h2 style="margin-top:22px">Ambassador orders</h2>`;
   const open = rows.filter(o => ['new', 'confirmed', 'ready'].includes(o.status));
   const filters = { open: ['Open', o => ['new', 'confirmed', 'ready'].includes(o.status)], new: ['New', o => o.status === 'new'],
     ready: ['Ready', o => o.status === 'ready'], completed: ['Completed', o => o.status === 'completed'], cancelled: ['Cancelled', o => o.status === 'cancelled'], all: ['All', () => true] };
@@ -802,11 +830,12 @@ VIEWS.orders = async () => {
   const usedProds = ordered(S.products).filter(p => wh.some(l => sums[p.id + ':' + l.id]));
   const dueSoon = open.filter(o => o.need_by && o.need_by <= today()).length;
   main.innerHTML = `<div class="head"><h1>Orders</h1><button type="button" class="light" id="refresh">Refresh</button></div>
-    <div class="stats"><div class="stat"><b>${rows.filter(o => o.status === 'new').length}</b>new — need confirming</div>
+    <div class="stats"><div class="stat"><b>${rows.filter(o => o.status === 'new').length + rOpen.length}</b>new — need confirming</div>
       <div class="stat"><b>${open.length}</b>open orders</div><div class="stat"><b>${dueSoon}</b>due today or overdue</div>
       <div class="stat"><b>${money(open.reduce((a, o) => a + Number(o.total), 0))}</b>open order value</div></div>
     <div class="card scroll"><h3>What open orders need, by location</h3>${usedProds.length ? `<table class="stack"><thead><tr><th>Product</th>${wh.map(l => `<th class="n">${esc(l.name)}</th>`).join('')}</tr></thead><tbody>
       ${usedProds.map(p => `<tr><td>${esc(p.name)}</td>${wh.map(l => `<td class="n">${sums[p.id + ':' + l.id] ? qtyText(p, sums[p.id + ':' + l.id]) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="muted">No open orders.</p>`}</div>
+    ${retailHtml}
     <div class="row" style="margin-bottom:14px"><div class="tabs" style="flex:3 1 380px;margin:0">${Object.entries(filters).map(([k, [lab]]) => `<button type="button" data-f="${k}" class="${k === S.ordFilter ? 'on' : ''}">${lab}</button>`).join('')}</div>
       <div><label for="flt_loc">Location</label><select id="flt_loc"><option value="">All locations</option>${wh.map(l => `<option value="${l.id}" ${String(l.id) === String(S.ordLoc) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div></div>
     ${shown.length ? shown.map(o => orderCard(o, true)).join('') : `<div class="card muted">No orders here.</div>`}
@@ -816,6 +845,9 @@ VIEWS.orders = async () => {
   main.onclick = e => {
     const f = e.target.closest('[data-f]'); if (f) { S.ordFilter = f.dataset.f; return VIEWS.orders(); }
     if (e.target.id === 'refresh') return VIEWS.orders();
+    if (e.target.id === 'rrToggle') { S.showRetailDone = !S.showRetailDone; return VIEWS.orders(); }
+    const rb = e.target.closest('[data-rr]');
+    if (rb) return busy(rb, async () => { await must(sb.from('retail_requests').update({ status: rb.dataset.st }).eq('id', rb.dataset.rr).select()); VIEWS.orders(); });
     base(e);
   };
   main.onchange = e => { if (e.target.id === 'flt_loc') { S.ordLoc = e.target.value; VIEWS.orders(); } };
