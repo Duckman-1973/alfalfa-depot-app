@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612111900';
+import * as CFG from './config.js?v=202612111935';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -353,6 +353,8 @@ function storefront() {
 }
 
 function viewAuth() {
+  const partnerLink = new URLSearchParams(location.search).has('partner');
+  if (partnerLink) S.authMode = 'signin';
   const up = S.authMode === 'signup';
   main.innerHTML = `<section class="landing">
       <div class="landing-text"><h1 class="logo-h1"><img src="assets/logo.png" alt="Alfalfa Depot — Performance Forage" width="1100" height="412"></h1>
@@ -379,6 +381,13 @@ function viewAuth() {
       </form>
       ${up ? '' : `<p class="small"><a href="#" id="forgot">${t('forgot')}</a></p>`}
     </div></div>`;
+  // Partner link (alfalfadepot.com/?partner): just the logo and sign-in, no prices, storefront or Ambassador signup.
+  if (partnerLink) {
+    main.querySelectorAll('#products, #contact, .landing .tagline, .landing .hero-btns, .amb, .auth-card .tabs').forEach(el => el.remove());
+    main.querySelectorAll('section, .card').forEach(el => { if (!el.closest('.landing') && !el.closest('.auth-card') && !el.querySelector('.auth-card')) el.remove(); });
+    const ac = main.querySelector('.auth-card');
+    if (ac) ac.insertAdjacentHTML('afterbegin', '<h2>Partner sign in</h2><p class="muted small">Use the email and password Alfalfa Depot set up for you.</p>');
+  }
   const msg = (h, bad) => (document.getElementById('authMsg').innerHTML = `<div class="${bad ? 'err' : 'note'}">${esc(h)}</div>`);
   // ----- retail order request (no login): builds a text message to the business
   const rprods = ordered(S.products.filter(p => p.active));
