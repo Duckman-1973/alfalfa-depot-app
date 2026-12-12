@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612112042';
+import * as CFG from './config.js?v=202612112050';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -822,13 +822,13 @@ VIEWS.orders = async () => {
   const rCard = r => {
     const tel = String(r.phone || '').replace(/[^\d+]/g, '');
     const when = [r.pickup_date ? new Date(r.pickup_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '', r.pickup_part].filter(Boolean).join(', ');
-    return `<div class="card order rr ${r.status}"><div class="head"><div><b>Retail · ${esc(r.name)}</b> <span class="badge ${r.status === 'new' ? 'b-new' : ''}">${r.status === 'new' ? 'New' : r.status === 'done' ? 'Done' : 'Cancelled'}</span>
+    return `<div class="card order rr ${r.status}"><div class="head"><div><b>Retail · ${esc(r.name)}</b> <span class="badge ${r.status === 'new' ? 'b-new' : ''}">${r.status === 'new' ? 'New' : r.status === 'done' ? 'Done' : r.status === 'converted' ? 'Now Ambassador order #' + esc(String(r.converted_order_id || '')) : 'Cancelled'}</span>
         <div class="muted small">${esc(r.location)}${when ? ' · pick up ' + esc(when) : ''} · sent ${day(r.created_at)}</div></div><span class="total">${money(r.total)}</span></div>
       <ul class="items">${(r.items || []).map(i => { const p = prod(i.product_id); return `<li><span>${p ? qtyText(p, i.qty) : esc(String(i.qty))} — ${esc(i.name || p?.name || 'Product')}</span><span>${i.price != null ? money(i.qty * i.price) : 'price by text'}</span></li>`; }).join('')}</ul>
       ${r.notes ? `<p class="small"><b>Notes:</b> ${esc(r.notes)}</p>` : ''}
       <p class="small muted">${esc(r.phone)}${r.email ? ' · ' + esc(r.email) : ''} · Retail prices, pay at pickup</p>
       <div class="btns">${tel ? `<a class="btn light sm" href="tel:${esc(tel)}">Call</a><a class="btn light sm" href="sms:${esc(tel)}">Text</a>` : ''}
-        ${r.status === 'new' ? `<button type="button" class="sm" data-rr="${r.id}" data-st="done">Mark done</button><button type="button" class="light sm" data-rr="${r.id}" data-st="cancelled">Cancel</button>` : `<button type="button" class="light sm" data-rr="${r.id}" data-st="new">Reopen</button>`}</div></div>`;
+        ${r.status === 'new' ? `<button type="button" class="sm" data-rr="${r.id}" data-st="done">Mark done</button><button type="button" class="light sm" data-rr="${r.id}" data-st="cancelled">Cancel</button>` : r.status === 'converted' ? '' : `<button type="button" class="light sm" data-rr="${r.id}" data-st="new">Reopen</button>`}</div></div>`;
   };
   const retailHtml = `<div class="head" style="margin-top:6px"><h2>Retail orders (storefront)</h2><button type="button" class="light sm" id="rrToggle">${S.showRetailDone ? 'Hide finished' : 'Show finished'}</button></div>
     ${rOpen.length ? rOpen.map(rCard).join('') : '<div class="card muted">No new retail orders.</div>'}${rShow.map(rCard).join('')}
@@ -1159,15 +1159,18 @@ VIEWS.followups = async () => {
 VIEWS.customers = async () => {
   const tok = S.tok;
   main.innerHTML = `<p class="muted">${t('loading')}</p>`;
-  const rows = await must(sb.from('profiles').select('*').order('created_at', { ascending: false }));
+  const [rows, rreq] = await Promise.all([must(sb.from('profiles').select('*').order('created_at', { ascending: false })),
+    (async () => { const r = await sb.from('retail_requests').select('id,phone,email,total').eq('status', 'new'); return r.error ? [] : r.data || []; })()]);
   if (!fresh(tok)) return;
+  const d10 = v => String(v || '').replace(/\D/g, '').slice(-10);
+  const waiting = p => rreq.filter(r => (d10(p.phone).length === 10 && d10(r.phone) === d10(p.phone)) || (p.email && r.email && r.email.trim().toLowerCase() === p.email.trim().toLowerCase()));
   rows.sort((a, b) => (a.role === 'customer' && !a.approved ? 0 : 1) - (b.role === 'customer' && !b.approved ? 0 : 1));
   const pending = rows.filter(r => r.role === 'customer' && !r.approved).length;
   main.innerHTML = `<div class="head"><h1>Customers &amp; users</h1></div>
     ${pending ? `<div class="note"><b>${pending}</b> new sign-up${pending > 1 ? 's' : ''} waiting for approval.</div>` : ''}
     <p class="muted small">Approve a customer to give them wholesale prices and ordering. Set your Mexico partners to “Partner” so they can enter inventory counts and update trucks.</p>
     <div class="card scroll"><table class="stack"><thead><tr><th>Business / contact</th><th>Email &amp; phone</th><th>Role</th><th>Approved</th><th></th></tr></thead><tbody>
-    ${rows.map(r => `<tr data-uid="${esc(r.id)}"><td><b>${esc(r.business_name || '—')}</b><div class="muted small">${esc(r.contact_name)}${r.address ? ` · ${esc(r.address)}` : ''}</div><div class="muted small">joined ${day(r.created_at)}</div></td>
+    ${rows.map(r => `<tr data-uid="${esc(r.id)}"><td><b>${esc(r.business_name || '—')}</b><div class="muted small">${esc(r.contact_name)}${r.address ? ` · ${esc(r.address)}` : ''}</div><div class="muted small">joined ${day(r.created_at)}</div>${r.role === 'customer' && !r.approved && waiting(r).length ? `<div class="note small" style="margin-top:6px">Has ${waiting(r).length} retail order${waiting(r).length > 1 ? 's' : ''} waiting — approving switches ${waiting(r).length > 1 ? 'them' : 'it'} to Ambassador pricing.</div>` : ''}</td>
       <td>${esc(r.email)}<div class="muted small">${esc(r.phone)}</div></td>
       <td><select class="rl" aria-label="Role" ${r.id === S.user.id ? 'disabled' : ''}>${['customer', 'partner', 'admin'].map(x => `<option value="${x}" ${x === r.role ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></td>
       <td><input type="checkbox" class="ap" ${r.approved ? 'checked' : ''} aria-label="Approved"></td>
@@ -1178,7 +1181,10 @@ VIEWS.customers = async () => {
     const tr = e.target.closest('tr');
     await busy(e.target, async () => {
       await must(sb.from('profiles').update({ role: tr.querySelector('.rl').value, approved: tr.querySelector('.ap').checked }).eq('id', tr.dataset.uid));
-      toast(t('saved')); countPending();
+      const conv = tr.querySelector('.ap').checked ? await sb.from('retail_requests').select('converted_order_id').eq('converted_to', tr.dataset.uid).eq('status', 'converted') : null;
+      const n = conv?.data?.length || 0;
+      toast(n ? `Approved — ${n} retail order${n > 1 ? 's' : ''} switched to Ambassador order${n > 1 ? 's' : ''} #${conv.data.map(x => x.converted_order_id).join(', #')}` : t('saved'));
+      countPending();
     });
   };
   labelStacks();
