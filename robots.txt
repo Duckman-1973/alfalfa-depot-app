@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://alfalfadepot.com/sitemap.xml
+Disallow: /partner
