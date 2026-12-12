@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612120846';
+import * as CFG from './config.js?v=202612120930';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -125,7 +125,17 @@ const smsConsentText = () => `Text me order updates and invoices from ${S.settin
 const smsTermsLink = () => `<a href="/terms/#sms" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="/privacy/" target="_blank" rel="noopener">Privacy Policy</a>`;
 const hasTexts = () => 'bookkeeper_phone' in (S.settings || {});
 const fresh = tok => tok === S.tok;
-const errText = e => e?.message || e?.error_description || String(e);
+const errText = e => {
+  const m = e?.message || e?.error_description || String(e), c = e?.code || e?.error_code || '';
+  const phone = CONTACT.phone || '(210) 889-4809';
+  if (c === 'over_email_send_rate_limit' || /rate limit|only request this after/i.test(m)) return `Our sign-up system is busy right now. Please wait a few minutes and try again, or call or text us at ${phone}.`;
+  if (c === 'email_not_confirmed' || /email not confirmed/i.test(m)) return 'Please confirm your email first: open the email we sent you and tap the link, then sign in. No email? Check spam, or call us.';
+  if (c === 'invalid_credentials' || /invalid login credentials/i.test(m)) return 'That email and password don’t match. Check for typos, or tap “Forgot password?”.';
+  if (c === 'user_already_exists' || /already registered/i.test(m)) return 'That email already has an account. Sign in instead, or tap “Forgot password?”.';
+  if (c === 'weak_password' || /password should be/i.test(m)) return 'Please choose a longer password (at least 6 characters).';
+  if (c === 'email_address_invalid' || /email address .* is invalid/i.test(m)) return 'That email address doesn’t look right. Please check it.';
+  return m;
+};
 let toastTimer;
 function toast(msg, bad = false) {
   const el = document.getElementById('toast');
