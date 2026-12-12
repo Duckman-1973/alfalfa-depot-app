@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612111853';
+import * as CFG from './config.js?v=202612111857';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -24,7 +24,6 @@ const photoOf = p => {
     if (/1\/4|quarter|\.25\b|\.250/.test(n)) u = bag ? 'assets/products/pellets-14-bag.jpg' : 'assets/products/pellets-14-hand.jpg';
     else if (/5\/8|nugget|\.625/.test(n)) u = bag ? 'assets/products/nugget-58-bag.jpg' : 'assets/products/nuggets-58-hand.jpg';
   }
-  if (!u && (p?.category || '') === 'hay') u = 'assets/products/alfalfa-hay.jpg';
   return u && /^assets\/[\w\/.-]+$/.test(u) ? u : null;
 };
 
@@ -280,8 +279,9 @@ function thumb(p) {
   if (photoOf(p)) return `<img class="thumb photo" src="${photoOf(p)}" alt="${esc(pname(p))}" loading="lazy">`;
   const u = String(p.unit || '').toLowerCase(), lb = Number(p.lbs_per_unit) || 0, hay = (p.category || 'hay') === 'hay';
   const g = `<defs><linearGradient id="tg${p.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d77f"/><stop offset="1" stop-color="#d6ab45"/></linearGradient>
-    <linearGradient id="tp${p.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1e6"/><stop offset="1" stop-color="#ddd6c0"/></linearGradient></defs>`;
-  const bale = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(10, h / 5)}" fill="url(#tg${p.id})"/><path d="M${x + w * .32} ${y}v${h}M${x + w * .68} ${y}v${h}" stroke="#8a6a24" stroke-width="3" opacity=".8"/>`;
+    <linearGradient id="tp${p.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1e6"/><stop offset="1" stop-color="#ddd6c0"/></linearGradient>
+    <pattern id="th${p.id}" patternContentUnits="objectBoundingBox" width="1" height="1"><image href="assets/products/alfalfa-hay.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/></pattern></defs>`;
+  const bale = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(10, h / 5)}" fill="url(#th${p.id})" stroke="#4d5c2a" stroke-opacity=".35" stroke-width="1.5"/><path d="M${x + w * .32} ${y}v${h}M${x + w * .68} ${y}v${h}" stroke="#f1e6c4" stroke-width="${h < 40 ? 2 : 3}" opacity=".9"/>`;
   let art;
   if (hay && /bundle|paquete/.test(u + ' ' + (p.name || '').toLowerCase())) art = [0, 1, 2].map(r => [0, 1, 2].map(c => bale(28 + c * 50 - (r % 2) * 0, 108 - r * 30, 46, 26)).join('')).join('') + '<path d="M24 140h160" stroke="#8a6a24" stroke-width="2" opacity=".3"/>';
   else if (hay && lb >= 400) art = bale(26, 62, 160, 84);
