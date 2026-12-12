@@ -332,3 +332,7 @@ body.has-tabs #toast{bottom:calc(96px + var(--safe-b))}
 .site-foot{text-align:center;font-size:13px;color:var(--muted,#5d6b60);padding:18px 16px calc(96px + env(safe-area-inset-bottom))}.site-foot a{color:inherit}
 @media(min-width:761px){.site-foot{padding-bottom:28px}}
 button.danger.armed{background:var(--red);color:#fff;border-color:var(--red)}
+
+/* No double-tap zoom on phones (pinch zoom still works) */
+html,body{touch-action:manipulation}
+a,button,input,select,textarea,label,.stepper,.pcard,.pitem,.seg-opt,.tabbar a{touch-action:manipulation}
