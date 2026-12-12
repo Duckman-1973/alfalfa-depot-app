@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612112126';
+import * as CFG from './config.js?v=202612120846';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -20,9 +20,9 @@ const retailOf = p => {
 const photoOf = p => {
   let u = PHOTOS[p?.sku];
   if (!u && (p?.category || '') === 'pellets') {
-    const n = String(p.name || '').toLowerCase(), bag = /bag|saco/.test(String(p.unit || '').toLowerCase()) && !/tote/.test(n);
-    if (/1\/4|quarter|\.25\b|\.250/.test(n)) u = bag ? 'assets/products/pellets-14-bag.jpg' : 'assets/products/pellets-14-hand.jpg';
-    else if (/5\/8|nugget|\.625/.test(n)) u = bag ? 'assets/products/nugget-58-bag.jpg' : 'assets/products/nuggets-58-hand.jpg';
+    const n = String(p.name || '').toLowerCase();
+    if (/1\/4|quarter|\.25\b|\.250/.test(n)) u = 'assets/products/pellets-14-hand.jpg';
+    else if (/5\/8|nugget|\.625/.test(n)) u = 'assets/products/nuggets-58-hand.jpg';
   }
   return u && /^assets\/[\w\/.-]+$/.test(u) ? u : null;
 };
