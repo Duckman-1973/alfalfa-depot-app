@@ -328,3 +328,5 @@ body.has-tabs #toast{bottom:calc(96px + var(--safe-b))}
 @media(max-width:380px){.pc-row{grid-template-columns:1fr;grid-template-areas:"label" "step" "total"}.pc-row .lt{text-align:left}.stepper{width:fit-content}}
 
 .seg.two{grid-template-columns:1fr 1fr!important}
+.site-foot{text-align:center;font-size:13px;color:var(--muted,#5d6b60);padding:18px 16px calc(96px + env(safe-area-inset-bottom))}.site-foot a{color:inherit}
+@media(min-width:761px){.site-foot{padding-bottom:28px}}
