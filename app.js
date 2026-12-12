@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612112050';
+import * as CFG from './config.js?v=202612112058';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -194,7 +194,7 @@ async function loadCommon() {
 
 async function countPending() {
   try {
-    const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'customer').eq('approved', false);
+    const { count } = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'customer').eq('approved', false).eq('archived', false);
     const was = S.pendingSignups; S.pendingSignups = count || 0;
     if (S.route === 'orders' && was !== S.pendingSignups) render(); else renderTop();
   } catch {}
@@ -1159,32 +1159,78 @@ VIEWS.followups = async () => {
 VIEWS.customers = async () => {
   const tok = S.tok;
   main.innerHTML = `<p class="muted">${t('loading')}</p>`;
-  const [rows, rreq] = await Promise.all([must(sb.from('profiles').select('*').order('created_at', { ascending: false })),
+  const [all, rreq] = await Promise.all([must(sb.from('profiles').select('*').order('created_at', { ascending: false })),
     (async () => { const r = await sb.from('retail_requests').select('id,phone,email,total').eq('status', 'new'); return r.error ? [] : r.data || []; })()]);
   if (!fresh(tok)) return;
   const d10 = v => String(v || '').replace(/\D/g, '').slice(-10);
   const waiting = p => rreq.filter(r => (d10(p.phone).length === 10 && d10(r.phone) === d10(p.phone)) || (p.email && r.email && r.email.trim().toLowerCase() === p.email.trim().toLowerCase()));
+  const removed = all.filter(r => r.archived), rows = all.filter(r => !r.archived);
   rows.sort((a, b) => (a.role === 'customer' && !a.approved ? 0 : 1) - (b.role === 'customer' && !b.approved ? 0 : 1));
   const pending = rows.filter(r => r.role === 'customer' && !r.approved).length;
-  main.innerHTML = `<div class="head"><h1>Customers &amp; users</h1></div>
-    ${pending ? `<div class="note"><b>${pending}</b> new sign-up${pending > 1 ? 's' : ''} waiting for approval.</div>` : ''}
-    <p class="muted small">Approve a customer to give them wholesale prices and ordering. Set your Mexico partners to “Partner” so they can enter inventory counts and update trucks.</p>
-    <div class="card scroll"><table class="stack"><thead><tr><th>Business / contact</th><th>Email &amp; phone</th><th>Role</th><th>Approved</th><th></th></tr></thead><tbody>
-    ${rows.map(r => `<tr data-uid="${esc(r.id)}"><td><b>${esc(r.business_name || '—')}</b><div class="muted small">${esc(r.contact_name)}${r.address ? ` · ${esc(r.address)}` : ''}</div><div class="muted small">joined ${day(r.created_at)}</div>${r.role === 'customer' && !r.approved && waiting(r).length ? `<div class="note small" style="margin-top:6px">Has ${waiting(r).length} retail order${waiting(r).length > 1 ? 's' : ''} waiting — approving switches ${waiting(r).length > 1 ? 'them' : 'it'} to Ambassador pricing.</div>` : ''}</td>
+  const ed = S.editCust ? all.find(r => r.id === S.editCust) : null;
+  const editCard = ed ? `<div class="card" id="editCard"><h3>Edit ${esc(ed.business_name || ed.contact_name || 'customer')}</h3>
+      <form id="custEdit" data-uid="${esc(ed.id)}">
+        <p><label for="ce_bus">Business name</label><input id="ce_bus" value="${esc(ed.business_name || '')}"></p>
+        <p><label for="ce_con">Contact name</label><input id="ce_con" value="${esc(ed.contact_name || '')}"></p>
+        <p><label for="ce_em">Email (also their login)</label><input id="ce_em" type="email" required value="${esc(ed.email || '')}"></p>
+        <p><label for="ce_ph">Phone</label><input id="ce_ph" type="tel" value="${esc(ed.phone || '')}"></p>
+        <p><label for="ce_ad">Address</label><input id="ce_ad" value="${esc(ed.address || '')}"></p>
+        <div class="btns"><button type="submit">Save changes</button><button type="button" class="light" id="ceCancel">Cancel</button></div>
+      </form></div>` : '';
+  const rowHtml = r => `<tr data-uid="${esc(r.id)}"><td><b>${esc(r.business_name || '—')}</b><div class="muted small">${esc(r.contact_name)}${r.address ? ` · ${esc(r.address)}` : ''}</div><div class="muted small">joined ${day(r.created_at)}</div>${r.role === 'customer' && !r.approved && waiting(r).length ? `<div class="note small" style="margin-top:6px">Has ${waiting(r).length} retail order${waiting(r).length > 1 ? 's' : ''} waiting — approving switches ${waiting(r).length > 1 ? 'them' : 'it'} to Ambassador pricing.</div>` : ''}</td>
       <td>${esc(r.email)}<div class="muted small">${esc(r.phone)}</div></td>
       <td><select class="rl" aria-label="Role" ${r.id === S.user.id ? 'disabled' : ''}>${['customer', 'partner', 'admin'].map(x => `<option value="${x}" ${x === r.role ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select></td>
       <td><input type="checkbox" class="ap" ${r.approved ? 'checked' : ''} aria-label="Approved"></td>
-      <td><button type="button" class="sm save">Save</button></td></tr>`).join('')}
-    </tbody></table></div>`;
+      <td><div class="btns"><button type="button" class="sm save">Save</button><button type="button" class="light sm edit">Edit</button>${r.id === S.user.id ? '' : '<button type="button" class="light sm del">Delete</button>'}</div></td></tr>`;
+  main.innerHTML = `<div class="head"><h1>Customers &amp; users</h1></div>
+    ${pending ? `<div class="note"><b>${pending}</b> new sign-up${pending > 1 ? 's' : ''} waiting for approval.</div>` : ''}
+    <p class="muted small">Approve a customer to give them wholesale prices and ordering. Set your Mexico partners to “Partner” so they can enter inventory counts and update trucks.</p>
+    ${editCard}
+    <div class="card scroll"><table class="stack"><thead><tr><th>Business / contact</th><th>Email &amp; phone</th><th>Role</th><th>Approved</th><th></th></tr></thead><tbody>
+    ${rows.map(rowHtml).join('')}
+    </tbody></table></div>
+    ${removed.length ? `<p><button type="button" class="light sm" id="showRemoved">${S.showRemoved ? 'Hide' : 'Show'} removed customers (${removed.length})</button></p>
+      ${S.showRemoved ? `<div class="card">${removed.map(r => `<div class="head" data-uid="${esc(r.id)}" style="padding:8px 0;border-bottom:1px solid var(--line,#e5e5e0)"><div><b>${esc(r.business_name || r.contact_name || '—')}</b><div class="muted small">${esc(r.email)} · ${esc(r.phone)}</div></div><button type="button" class="light sm restore">Restore</button></div>`).join('')}
+        <p class="muted small">Removed customers keep their past orders and invoices but can't see Ambassador pricing or order.</p></div>` : ''}` : ''}`;
+  if (ed) document.getElementById('editCard')?.scrollIntoView({ block: 'start' });
+  const armTimers = new WeakMap();
   main.onclick = async e => {
-    if (!e.target.classList.contains('save')) return;
-    const tr = e.target.closest('tr');
-    await busy(e.target, async () => {
+    const el = e.target;
+    if (el.id === 'showRemoved') { S.showRemoved = !S.showRemoved; return VIEWS.customers(); }
+    if (el.id === 'ceCancel') { S.editCust = null; return VIEWS.customers(); }
+    const uid = el.closest('[data-uid]')?.dataset.uid;
+    if (el.classList.contains('edit')) { S.editCust = uid; return VIEWS.customers(); }
+    if (el.classList.contains('restore')) return busy(el, async () => { await must(sb.rpc('admin_restore_customer', { p_uid: uid })); toast('Customer restored. Tick Approved to give them Ambassador pricing again.'); VIEWS.customers(); });
+    if (el.classList.contains('del')) {
+      if (!el.classList.contains('armed')) {
+        el.classList.add('armed', 'danger'); el.textContent = 'Tap again to delete';
+        armTimers.set(el, setTimeout(() => { el.classList.remove('armed', 'danger'); el.textContent = 'Delete'; }, 5000));
+        return;
+      }
+      clearTimeout(armTimers.get(el));
+      return busy(el, async () => {
+        const res = await must(sb.rpc('admin_remove_customer', { p_uid: uid }));
+        toast(res === 'archived' ? 'Removed. They had orders, so their order history and invoices are kept (see “Show removed customers”).' : 'Customer deleted.');
+        countPending(); VIEWS.customers();
+      });
+    }
+    if (!el.classList.contains('save')) return;
+    const tr = el.closest('tr');
+    await busy(el, async () => {
       await must(sb.from('profiles').update({ role: tr.querySelector('.rl').value, approved: tr.querySelector('.ap').checked }).eq('id', tr.dataset.uid));
       const conv = tr.querySelector('.ap').checked ? await sb.from('retail_requests').select('converted_order_id').eq('converted_to', tr.dataset.uid).eq('status', 'converted') : null;
       const n = conv?.data?.length || 0;
       toast(n ? `Approved — ${n} retail order${n > 1 ? 's' : ''} switched to Ambassador order${n > 1 ? 's' : ''} #${conv.data.map(x => x.converted_order_id).join(', #')}` : t('saved'));
       countPending();
+    });
+  };
+  main.onsubmit = async e => {
+    if (e.target.id !== 'custEdit') return;
+    e.preventDefault();
+    const b = e.target.querySelector('button[type=submit]'), v = id => document.getElementById(id).value;
+    await busy(b, async () => {
+      await must(sb.rpc('admin_update_customer', { p_uid: e.target.dataset.uid, p_business: v('ce_bus'), p_contact: v('ce_con'), p_phone: v('ce_ph'), p_address: v('ce_ad'), p_email: v('ce_em') }));
+      toast('Customer updated'); S.editCust = null; VIEWS.customers();
     });
   };
   labelStacks();
