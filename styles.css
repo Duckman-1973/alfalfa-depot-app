@@ -326,3 +326,5 @@ body.has-tabs #toast{bottom:calc(96px + var(--safe-b))}
   .brand-words #brandSub{font-size:11px;padding:2px 7px}
 }
 @media(max-width:380px){.pc-row{grid-template-columns:1fr;grid-template-areas:"label" "step" "total"}.pc-row .lt{text-align:left}.stepper{width:fit-content}}
+
+.seg.two{grid-template-columns:1fr 1fr!important}

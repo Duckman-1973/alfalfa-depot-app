@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612111857';
+import * as CFG from './config.js?v=202612111900';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -332,7 +332,8 @@ function storefront() {
           <div><label for="rq_email">Email</label><input id="rq_email" type="email" required autocomplete="email" value="${esc(S.rinfo.email || '')}"></div></div>
         <label style="margin-top:12px">Pick up at</label>
         <div class="seg" role="radiogroup">${locs.map((l, i) => `<label class="seg-opt"><input type="radio" name="rq_loc" value="${esc(l.name)}" ${(S.rinfo.loc ? S.rinfo.loc === l.name : i === 0) ? 'checked' : ''}><span>${esc(l.name)}</span></label>`).join('')}</div>
-        <p><label for="rq_when">When do you want to pick up?</label><input id="rq_when" placeholder="e.g. Saturday morning" value="${esc(S.rinfo.when || '')}"></p>
+        <p><label for="rq_date">What day do you want to pick up?</label><input id="rq_date" type="date" min="${today()}" value="${esc(S.rinfo.date || '')}"></p>
+        <div class="seg two" role="radiogroup" aria-label="Time of day">${[['Morning', 'Morning'], ['Afternoon', 'Afternoon']].map(([v, lab]) => `<label class="seg-opt"><input type="radio" name="rq_part" value="${v}" ${S.rinfo.part === v ? 'checked' : ''}><span>${lab}</span></label>`).join('')}</div>
         <p><label for="rq_notes">Notes (optional)</label><input id="rq_notes" placeholder="Trailer, questions, anything else" value="${esc(S.rinfo.notes || '')}"></p>
         <button type="submit" class="big wide">Send order request</button>
         <p class="muted small" style="text-align:center;margin-top:10px">Opens your text messages with the order filled in, addressed to ${esc(CONTACT.phone || 'us')}. Just hit send.</p>
@@ -392,7 +393,7 @@ function viewAuth() {
       <div class="total-row"><span>Retail total${allPriced ? '' : ' (so far)'}</span><span class="total">${money(total)}</span></div>` : '<p class="note">Nothing added yet — tap + on the products above.</p>';
     main.querySelectorAll('.pitem').forEach(c => c.classList.toggle('picked', Number(c.querySelector('.rq')?.value) > 0));
   };
-  const rSave = () => { S.rinfo = { name: f_('rq_name')?.value || '', phone: f_('rq_phone')?.value || '', email: f_('rq_email')?.value || '', when: f_('rq_when')?.value || '', notes: f_('rq_notes')?.value || '', loc: main.querySelector('input[name=rq_loc]:checked')?.value || '' }; };
+  const rSave = () => { S.rinfo = { name: f_('rq_name')?.value || '', phone: f_('rq_phone')?.value || '', email: f_('rq_email')?.value || '', date: f_('rq_date')?.value || '', part: main.querySelector('input[name=rq_part]:checked')?.value || '', notes: f_('rq_notes')?.value || '', loc: main.querySelector('input[name=rq_loc]:checked')?.value || '' }; };
   // Retail is under a pallet: 40+ bags means Ambassador pricing, so cap at one less and point them to sign up.
   const rSet = (inp, want) => {
     const p = prod(inp.dataset.pid), n = Number(p?.units_per_pallet) || 0;
@@ -438,6 +439,8 @@ function viewAuth() {
     if (e.target.id === 'rqForm') {
       rSave();
       const { lines, total, allPriced } = rTotal(), info = S.rinfo;
+      const dayTxt = info.date ? new Date(info.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+      info.when = [dayTxt, info.part].filter(Boolean).join(', ');
       if (!lines.length) { toast('Add at least one product with the + buttons.', true); f_('products')?.scrollIntoView({ behavior: 'smooth' }); return; }
       const body = [`Order request — ${S.settings.company_name || 'Alfalfa Depot'}`,
         ...lines.map(l => `• ${l.q} ${unitsWord(l.p, l.q)} — ${l.p.name}${l.price != null ? ` (${money(l.q * l.price)})` : ''}`),
