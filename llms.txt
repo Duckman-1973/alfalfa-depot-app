@@ -7,7 +7,7 @@
 - Email: david@buildmodern.com
 - St. Hedwig: 15110 New Berlin Rd, St. Hedwig, TX
 - Stephenville: 12233 W Lingleville Rd, Stephenville, TX
-- Website: https://duckman-1973.github.io/alfalfa-depot-app/
+- Website: https://alfalfadepot.com/
 
 ## Products and retail prices
 - .625 Equine Performance Nugget, 5/8" alfalfa pellets, 50 lb bag (40 per pallet): $19.00
