@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import * as CFG from './config.js?v=202612112017';
+import * as CFG from './config.js?v=202612112022';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 const PAY = CFG.PAYMENTS || {};
 const CONTACT = CFG.CONTACT || {};
@@ -122,7 +122,7 @@ function priceLabel(p) {
 const role = () => S.profile?.role;
 const isAdmin = () => role() === 'admin';
 const smsConsentText = () => `Text me order updates and invoices from ${S.settings.company_name || 'us'}. About one text per order. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help. Optional — you can order without it.`;
-const smsTermsLink = () => `<a href="/privacy/#text-messages" target="_blank" rel="noopener">Text message terms</a> &amp; <a href="/privacy/" target="_blank" rel="noopener">Privacy Policy</a>`;
+const smsTermsLink = () => `<a href="/terms/#sms" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="/privacy/" target="_blank" rel="noopener">Privacy Policy</a>`;
 const hasTexts = () => 'bookkeeper_phone' in (S.settings || {});
 const fresh = tok => tok === S.tok;
 const errText = e => e?.message || e?.error_description || String(e);
